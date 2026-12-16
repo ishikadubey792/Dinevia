@@ -360,6 +360,31 @@ describe('RestaurantService Live API Integration', () => {
     expect(meetsMinimumRating(rated, 4.5)).toBe(true);
   });
 
+  it('should map live GET /api/restaurants averageRating and totalReviews including 0 values', () => {
+    service.fetchRestaurants().subscribe((list) => {
+      expect(list.length).toBe(2);
+      expect(list[0].averageRating).toBe(5);
+      expect(list[0].totalReviews).toBe(1);
+      expect(list[0].rating).toBe(5);
+      expect(list[0].reviewCount).toBe(1);
+
+      expect(list[1].averageRating).toBe(0);
+      expect(list[1].totalReviews).toBe(0);
+      expect(list[1].rating).toBe(0);
+      expect(list[1].reviewCount).toBe(0);
+    });
+
+    const req = httpTesting.expectOne(`${environment.apiUrl}/restaurants`);
+    req.flush({
+      statusCode: 200,
+      message: 'OK',
+      data: [
+        { id: 4005, name: 'a2B', address: '1 Main St', city: 'Chennai', averageRating: 5, totalReviews: 1, isActive: true },
+        { id: 4006, name: 'New Place', address: '2 Main St', city: 'Chennai', averageRating: 0, totalReviews: 0, isActive: true }
+      ]
+    });
+  });
+
   it('should compute distinct cuisine restaurant counts without double-counting multi-cuisine records and reset to 0 on empty response', () => {
     service.fetchRestaurants().subscribe();
     const req = httpTesting.expectOne(`${environment.apiUrl}/restaurants`);

@@ -80,10 +80,12 @@
           <!-- Meta Information Bar -->
           <div class="detail-meta-row">
             <div class="meta-item rating-item">
-              @if (rest.rating > 0) {
+              @if (isLoadingReviews()) {
+              <span class="review-tally">Loading ratings...</span>
+              } @else if (summaryTotalReviews() > 0) {
               <span class="star-icon">★</span>
-              <span class="score-number">{{ rest.rating.toFixed(2) }}</span>
-              <span class="review-tally">({{ rest.reviewCount }} verified reviews)</span>
+              <span class="score-number">{{ summaryAverageRating().toFixed(1) }}</span>
+              <span class="review-tally">({{ summaryTotalReviews() }} verified {{ summaryTotalReviews() === 1 ? 'review' : 'reviews' }})</span>
               } @else {
               <span class="review-tally">New &bull; Not yet rated</span>
               }
@@ -502,89 +504,112 @@
             </div>
           </div>
 
-          <!-- Rating Scores Matrix -->
-          @if (rest.rating > 0) {
-          <div class="rating-matrix-card">
-            <div class="rating-matrix-left">
-              <span class="matrix-score">{{ reviewMetrics().overall }}</span>
-              <div class="matrix-stars">★★★★★</div>
-              <span class="matrix-count">Based on {{ rest.reviewCount }} verified visits</span>
-              <span class="matrix-rec">{{ reviewMetrics().recommendRate }} of diners recommend</span>
-            </div>
-
-            <div class="rating-matrix-right">
-              <div class="metric-bar-item">
-                <div class="bar-labels">
-                  <span>Food Quality</span>
-                  <span>{{ reviewMetrics().food }} / 5.0</span>
-                </div>
-                <div class="bar-track">
-                  <div class="bar-fill" style="width: 98%;"></div>
-                </div>
-              </div>
-
-              <div class="metric-bar-item">
-                <div class="bar-labels">
-                  <span>Hospitality & Service</span>
-                  <span>{{ reviewMetrics().service }} / 5.0</span>
-                </div>
-                <div class="bar-track">
-                  <div class="bar-fill" style="width: 100%;"></div>
-                </div>
-              </div>
-
-              <div class="metric-bar-item">
-                <div class="bar-labels">
-                  <span>Atmosphere & Ambiance</span>
-                  <span>{{ reviewMetrics().ambiance }} / 5.0</span>
-                </div>
-                <div class="bar-track">
-                  <div class="bar-fill" style="width: 96%;"></div>
-                </div>
-              </div>
-            </div>
+          @if (isLoadingReviews()) {
+          <div class="reviews-loading-wrap">
+            <app-loading-spinner message="Loading guest reviews and rating summary..."></app-loading-spinner>
           </div>
+          } @else if (reviewsError()) {
+          <app-error-alert
+            variant="inline"
+            title="Unable to Load Reviews"
+            [message]="reviewsError()!"
+            retryLabel="Retry Reviews"
+            (retry)="retryReviewsLoad()">
+          </app-error-alert>
           } @else {
-          <div class="rating-matrix-card">
-            <div class="rating-matrix-left">
-              <span class="matrix-score">New</span>
-              <span class="matrix-count">Not yet rated by diners</span>
+          <!-- Rating Scores Matrix -->
+          @if (reviewSummary(); as summary) {
+            @if (summary.totalReviews > 0) {
+            <div class="rating-matrix-card">
+              <div class="rating-matrix-left">
+                <span class="matrix-score">{{ summary.averageRating.toFixed(1) }}</span>
+                <div class="matrix-stars" [attr.aria-label]="summary.averageRating.toFixed(1) + ' out of 5 stars'">
+                  @for (filled of getStarArray(summary.averageRating); track $index) {
+                  <span [class.star-muted]="!filled">★</span>
+                  }
+                </div>
+                <span class="matrix-count">
+                  Based on {{ summary.totalReviews }} verified {{ summary.totalReviews === 1 ? 'review' : 'reviews' }}
+                </span>
+              </div>
+
+              <div class="rating-matrix-right">
+                @for (dist of ratingDistribution(); track dist.stars) {
+                <div class="metric-bar-item">
+                  <div class="bar-labels">
+                    <span>{{ dist.label }}</span>
+                    <span>{{ dist.count }}</span>
+                  </div>
+                  <div class="bar-track" [attr.aria-label]="dist.label + ': ' + dist.count + ' reviews'">
+                    <div class="bar-fill" [style.width.%]="dist.percentage"></div>
+                  </div>
+                </div>
+                }
+              </div>
             </div>
-          </div>
+            } @else {
+            <div class="rating-matrix-card rating-matrix-empty">
+              <div class="rating-matrix-left">
+                <span class="matrix-score">New</span>
+                <span class="matrix-count">Not yet rated by diners</span>
+              </div>
+            </div>
+            }
           }
 
           <!-- Reviews List -->
-          @if (reviewsList().length > 0) {
+          @if (publicReviews().length > 0) {
           <div class="reviews-feed">
-            @for (rev of reviewsList(); track rev.id) {
+            @for (rev of publicReviews(); track rev.id) {
             <article class="review-entry-card">
               <div class="review-entry-top">
-                <div class="reviewer-avatar-box">
-                  <span>{{ rev.author.charAt(0) }}</span>
+                <div class="reviewer-avatar-box" aria-hidden="true">
+                  <span>{{ getReviewerInitial(rev) }}</span>
                 </div>
 
                 <div class="reviewer-meta">
                   <div class="rev-name-row">
-                    <h4 class="reviewer-name">{{ rev.author }}</h4>
-                    <span class="verified-tag">✓ Verified Patron</span>
+                    <h4 class="reviewer-name">{{ getReviewerDisplayName(rev) }}</h4>
+                    <span class="verified-tag">✓ Verified Reservation</span>
                   </div>
-                  <span class="review-date-str">{{ rev.date }} • {{ rev.visitType || 'Dining Memoir' }}</span>
+                  <span class="review-date-str">{{ formatReviewDate(rev.createdAt) }}</span>
                 </div>
 
-                <div class="entry-stars" [attr.aria-label]="rev.rating + ' stars rating'">
-                  @for (star of [1,2,3,4,5]; track star) {
-                  <span class="star-gold">★</span>
+                <div class="entry-stars" [attr.aria-label]="rev.rating + ' out of 5 stars'">
+                  @for (filled of getStarArray(rev.rating); track $index) {
+                  <span [class.star-gold]="filled" [class.star-muted]="!filled">★</span>
                   }
+                  <span class="entry-rating-num">{{ rev.rating }}.0</span>
                 </div>
               </div>
 
-              <h5 class="review-entry-title">"{{ rev.title }}"</h5>
               <p class="review-entry-comment">{{ rev.comment }}</p>
+
+              @if (rev.ownerReply; as ownerReply) {
+              <div class="owner-reply-box">
+                <div class="owner-reply-header">
+                  <span class="owner-reply-badge">Response from {{ rest.name }}</span>
+                  <span class="owner-reply-date">
+                    @if (ownerReply.updatedAt) {
+                    Updated {{ formatReviewDate(ownerReply.updatedAt) }}
+                    } @else {
+                    {{ formatReviewDate(ownerReply.createdAt) }}
+                    }
+                  </span>
+                </div>
+                <p class="owner-reply-text">{{ ownerReply.reply }}</p>
+              </div>
+              }
             </article>
             }
           </div>
           } @else {
-          <p class="review-empty-note">Verified diner reviews will appear here once guests submit feedback.</p>
+          <app-empty-state
+            containerClass="reviews-empty-state"
+            title="No Guest Reviews Yet"
+            [description]="'Verified diner reviews will appear here once guests share feedback on their experience at ' + rest.name + '.'">
+          </app-empty-state>
+          }
           }
         </section>
 

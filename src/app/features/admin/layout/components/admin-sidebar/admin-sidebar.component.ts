@@ -72,6 +72,11 @@ export class AdminSidebarComponent {
           label: 'Operating Hours',
           route: '/admin/operating-hours',
           icon: 'hours'
+        },
+        {
+          label: 'Guest Reviews',
+          route: '/admin/reviews',
+          icon: 'reviews'
         }
       ]
     }

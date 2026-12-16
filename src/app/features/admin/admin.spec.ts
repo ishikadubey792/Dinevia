@@ -100,16 +100,17 @@ describe('Dinevia Restaurant Owner Portal', () => {
       expect(brandBadge.textContent.trim()).toBe('OWNER PORTAL');
     });
 
-    it('should display the core navigation destinations (Dashboard, My Restaurants, Bookings, Table Management, Operating Hours)', () => {
+    it('should display the core navigation destinations (Dashboard, My Restaurants, Bookings, Table Management, Operating Hours, Guest Reviews)', () => {
       const links = fixture.nativeElement.querySelectorAll('.nav-link');
       const labels = Array.from(links).map((l: any) => l.querySelector('.nav-label')?.textContent.trim());
 
-      expect(labels.length).toBe(5);
+      expect(labels.length).toBe(6);
       expect(labels).toContain('Dashboard');
       expect(labels).toContain('My Restaurants');
       expect(labels).toContain('Bookings');
       expect(labels).toContain('Table Management');
       expect(labels).toContain('Operating Hours');
+      expect(labels).toContain('Guest Reviews');
 
       // Ensure out-of-scope items are removed
       expect(labels).not.toContain('Menu Management');

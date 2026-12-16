@@ -10,6 +10,7 @@ import { environment } from '../../../environments/environment';
 import { ApiRestaurantDto } from '../../core/models/restaurant.model';
 import { ApiResponse } from '../../core/models/cuisine.model';
 import { ApiRestaurantTableDto } from '../../core/models/booking.model';
+import { PublicReview, RestaurantReviewSummary } from '../../core/models/review.model';
 
 describe('RestaurantDetailComponent Phase 2 Details & Real Availability', () => {
   let fixture: ComponentFixture<RestaurantDetailComponent>;
@@ -114,8 +115,48 @@ describe('RestaurantDetailComponent Phase 2 Details & Real Availability', () => 
     expect(availReq.request.params.get('NumberOfGuests')).toBe('2');
     availReq.flush(mockTablesResponse);
 
+    const emptySummary: RestaurantReviewSummary = {
+      restaurantId: 1,
+      averageRating: 0,
+      totalReviews: 0,
+      fiveStarCount: 0,
+      fourStarCount: 0,
+      threeStarCount: 0,
+      twoStarCount: 0,
+      oneStarCount: 0
+    };
+
+    const reviewsReq = httpTesting.expectOne(`${environment.apiUrl}/reviews/restaurant/1`);
+    reviewsReq.flush({ statusCode: 200, message: 'OK', data: [] });
+    const summaryReq = httpTesting.expectOne(`${environment.apiUrl}/reviews/restaurant/1/summary`);
+    summaryReq.flush({ statusCode: 200, message: 'OK', data: emptySummary });
+
     fixture.detectChanges();
   });
+
+  function flushReviewsRequests(
+    restaurantId: number | string,
+    reviews: PublicReview[] = [],
+    summary?: RestaurantReviewSummary
+  ): void {
+    const numId = Number(restaurantId);
+    const defaultSummary: RestaurantReviewSummary = summary ?? {
+      restaurantId: numId,
+      averageRating: 0,
+      totalReviews: 0,
+      fiveStarCount: 0,
+      fourStarCount: 0,
+      threeStarCount: 0,
+      twoStarCount: 0,
+      oneStarCount: 0
+    };
+    httpTesting
+      .expectOne(`${environment.apiUrl}/reviews/restaurant/${restaurantId}`)
+      .flush({ statusCode: 200, message: 'OK', data: reviews });
+    httpTesting
+      .expectOne(`${environment.apiUrl}/reviews/restaurant/${restaurantId}/summary`)
+      .flush({ statusCode: 200, message: 'OK', data: defaultSummary });
+  }
 
   afterEach(() => {
     httpTesting.verify();
@@ -227,6 +268,7 @@ describe('RestaurantDetailComponent Phase 2 Details & Real Availability', () => 
       r => r.url === `${environment.apiUrl}/bookings/availability`
     );
     retryAvailReq.flush({ statusCode: 200, message: 'OK', data: [] });
+    flushReviewsRequests(5);
     fixture.detectChanges();
 
     expect(component.restaurant()?.name).toBe('Recovered Bistro');
@@ -253,6 +295,7 @@ describe('RestaurantDetailComponent Phase 2 Details & Real Availability', () => 
       message: 'OK',
       data: []
     });
+    flushReviewsRequests(7);
     fixture.detectChanges();
 
     const text = fixture.nativeElement.textContent || '';
@@ -262,5 +305,227 @@ describe('RestaurantDetailComponent Phase 2 Details & Real Availability', () => 
     expect(text).not.toContain('Sommelier Pairing Selection');
     expect(fixture.nativeElement.querySelector('#hoursSection')).toBeNull();
     expect(fixture.nativeElement.querySelector('.menu-curation-empty')).toBeTruthy();
+  });
+
+  // --------------------------------------------------------------------------
+  // Public Reviews & Rating Summary Integration Tests
+  // --------------------------------------------------------------------------
+  describe('Public Reviews & Rating Summary Integration', () => {
+    function navigateAndFlushRestaurant(id: number, name = 'La Pergola') {
+      paramMap$.next(convertToParamMap({ id: String(id) }));
+      httpTesting.expectOne(`${environment.apiUrl}/restaurants/${id}`).flush({
+        statusCode: 200,
+        message: 'OK',
+        data: {
+          id,
+          name,
+          address: '12 Via Cadlolo',
+          city: 'Rome',
+          isActive: true
+        }
+      });
+      httpTesting.expectOne(r => r.url === `${environment.apiUrl}/bookings/availability`).flush({
+        statusCode: 200,
+        message: 'OK',
+        data: []
+      });
+    }
+
+    it('should render public reviews and confirmed rating distribution without fabricated percentages or names', () => {
+      navigateAndFlushRestaurant(15, 'Saffron Courtyard');
+
+      const mockReviews: PublicReview[] = [
+        {
+          id: 101,
+          restaurantId: 15,
+          customerName: 'Ishika',
+          rating: 5,
+          comment: 'Exquisite saffron risotto and warm candlelit service.',
+          createdAt: '2026-12-10T18:30:00Z',
+          ownerReply: {
+            reply: 'Thank you for celebrating your evening with us!',
+            createdAt: '2026-12-11T09:00:00Z',
+            updatedAt: null
+          }
+        },
+        {
+          id: 102,
+          restaurantId: 15,
+          customerName: null,
+          rating: 4,
+          comment: 'Lovely courtyard seating and thoughtful wine pairing.',
+          createdAt: '2026-12-12T20:15:00Z',
+          ownerReply: null
+        },
+        {
+          id: 103,
+          restaurantId: 15,
+          customerName: '   ',
+          rating: 5,
+          comment: 'Memorable dessert course.',
+          createdAt: '2026-12-13T21:00:00Z',
+          ownerReply: null
+        }
+      ];
+
+      const mockSummary: RestaurantReviewSummary = {
+        restaurantId: 15,
+        averageRating: 4.7,
+        totalReviews: 3,
+        fiveStarCount: 2,
+        fourStarCount: 1,
+        threeStarCount: 0,
+        twoStarCount: 0,
+        oneStarCount: 0
+      };
+
+      flushReviewsRequests(15, mockReviews, mockSummary);
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+      const text = el.textContent || '';
+
+      // Summary metrics & star distribution
+      expect(el.querySelector('.matrix-score')?.textContent?.trim()).toBe('4.7');
+      expect(text).toContain('Based on 3 verified reviews');
+      expect(text).toContain('5 Stars');
+      expect(text).toContain('1 Star');
+      expect(component.ratingDistribution().map(d => d.percentage)).toEqual([67, 33, 0, 0, 0]);
+
+      // No fabricated metrics
+      expect(text).not.toContain('98%');
+      expect(text).not.toContain('99% of diners recommend');
+      expect(text).not.toContain('Food Quality');
+
+      // Reviews content & actual customerName vs neutral fallback
+      const cards = el.querySelectorAll('.review-entry-card');
+      expect(cards.length).toBe(3);
+      expect(cards[0].querySelector('.reviewer-name')?.textContent?.trim()).toBe('Ishika');
+      expect(cards[0].querySelector('.reviewer-avatar-box')?.textContent?.trim()).toBe('I');
+      expect(cards[1].querySelector('.reviewer-name')?.textContent?.trim()).toBe('Customer');
+      expect(cards[1].querySelector('.reviewer-avatar-box')?.textContent?.trim()).toBe('C');
+      expect(cards[2].querySelector('.reviewer-name')?.textContent?.trim()).toBe('Customer');
+      expect(text).toContain('Exquisite saffron risotto and warm candlelit service.');
+      expect(text).toContain('Lovely courtyard seating and thoughtful wine pairing.');
+
+      // Owner reply present on first card, absent on second card
+      const firstReply = cards[0].querySelector('.owner-reply-box');
+      expect(firstReply).toBeTruthy();
+      expect(firstReply?.textContent).toContain('Response from Saffron Courtyard');
+      expect(firstReply?.textContent).toContain('Thank you for celebrating your evening with us!');
+
+      const secondReply = cards[1].querySelector('.owner-reply-box');
+      expect(secondReply).toBeNull();
+    });
+
+    it('should format updatedAt when ownerReply has been edited', () => {
+      navigateAndFlushRestaurant(18, 'Atelier Rose');
+
+      flushReviewsRequests(
+        18,
+        [
+          {
+            id: 201,
+            restaurantId: 18,
+            rating: 5,
+            comment: 'Superb tasting menu.',
+            createdAt: '2026-12-01T18:00:00Z',
+            ownerReply: {
+              reply: 'Updated thank-you note from our chef.',
+              createdAt: '2026-12-02T10:00:00Z',
+              updatedAt: '2026-12-05T14:00:00Z'
+            }
+          }
+        ],
+        {
+          restaurantId: 18,
+          averageRating: 5,
+          totalReviews: 1,
+          fiveStarCount: 1,
+          fourStarCount: 0,
+          threeStarCount: 0,
+          twoStarCount: 0,
+          oneStarCount: 0
+        }
+      );
+      fixture.detectChanges();
+
+      const replyDateText = fixture.nativeElement.querySelector('.owner-reply-date')?.textContent || '';
+      expect(replyDateText).toContain('Updated');
+      expect(replyDateText).toContain('2026');
+    });
+
+    it('should render clean empty state when restaurant has zero reviews', () => {
+      navigateAndFlushRestaurant(22, 'Quiet Bistro');
+      flushReviewsRequests(22, [], {
+        restaurantId: 22,
+        averageRating: 0,
+        totalReviews: 0,
+        fiveStarCount: 0,
+        fourStarCount: 0,
+        threeStarCount: 0,
+        twoStarCount: 0,
+        oneStarCount: 0
+      });
+      fixture.detectChanges();
+
+      const el: HTMLElement = fixture.nativeElement;
+      expect(el.querySelector('.reviews-empty-state')).toBeTruthy();
+      expect(el.textContent).toContain('No Guest Reviews Yet');
+      expect(el.querySelector('.matrix-score')?.textContent?.trim()).toBe('New');
+      expect(el.querySelectorAll('.review-entry-card').length).toBe(0);
+    });
+
+    it('should show loading state while fetching reviews and recover via retry on API error', () => {
+      navigateAndFlushRestaurant(30, 'Vespera');
+
+      expect(component.isLoadingReviews()).toBe(true);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.reviews-loading-wrap')).toBeTruthy();
+
+      // Simulate API failure
+      httpTesting
+        .expectOne(`${environment.apiUrl}/reviews/restaurant/30`)
+        .flush({ message: 'Reviews service unavailable.' }, { status: 500, statusText: 'Server Error' });
+      httpTesting
+        .expectOne(`${environment.apiUrl}/reviews/restaurant/30/summary`)
+        .flush({ statusCode: 200, message: 'OK', data: { restaurantId: 30, averageRating: 0, totalReviews: 0, fiveStarCount: 0, fourStarCount: 0, threeStarCount: 0, twoStarCount: 0, oneStarCount: 0 } });
+      fixture.detectChanges();
+
+      expect(component.isLoadingReviews()).toBe(false);
+      expect(component.reviewsError()).toBe('Reviews service unavailable.');
+      expect(fixture.nativeElement.querySelector('#reviewsSection app-error-alert')).toBeTruthy();
+
+      // Trigger retry and succeed
+      component.retryReviewsLoad();
+      flushReviewsRequests(
+        30,
+        [
+          {
+            id: 301,
+            restaurantId: 30,
+            rating: 5,
+            comment: 'Recovered seamlessly.',
+            createdAt: '2026-12-14T19:00:00Z',
+            ownerReply: null
+          }
+        ],
+        {
+          restaurantId: 30,
+          averageRating: 5,
+          totalReviews: 1,
+          fiveStarCount: 1,
+          fourStarCount: 0,
+          threeStarCount: 0,
+          twoStarCount: 0,
+          oneStarCount: 0
+        }
+      );
+      fixture.detectChanges();
+
+      expect(component.reviewsError()).toBeNull();
+      expect(fixture.nativeElement.querySelector('#reviewsSection app-error-alert')).toBeNull();
+      expect(fixture.nativeElement.textContent).toContain('Recovered seamlessly.');
+    });
   });
 });

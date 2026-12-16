@@ -188,6 +188,14 @@
           </button>
           }
 
+          @if (canReview(b)) {
+          <button type="button" class="btn btn-primary btn-sm write-review-btn" (click)="openReviewModal(b)">
+            <span>Write a Review</span>
+          </button>
+          } @else if (hasSubmittedReview(b)) {
+          <span class="review-submitted-pill" aria-label="Review published">✓ Review Published</span>
+          }
+
           @if (b.status === 'confirmed' || b.status === 'pending') {
           <button type="button" class="btn btn-ghost btn-sm cancel-btn" (click)="openCancelModal(b)">
             <span>Cancel Reservation</span>
@@ -515,6 +523,122 @@
             } @else {
               <span class="spinner" aria-hidden="true"></span>
               <span>Saving Updates...</span>
+            }
+          </button>
+        </div>
+      </div>
+    </div>
+    }
+
+    <!-- MODAL 4: WRITE A REVIEW MODAL -->
+    @if (bookingToReview(); as target) {
+    <div class="modal-backdrop" (click)="closeReviewModal()" role="dialog" aria-modal="true"
+      aria-labelledby="reviewModalTitle">
+      <div class="modal-dialog review-dialog" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <div>
+            <span class="eyebrow">Share Your Experience</span>
+            <h2 id="reviewModalTitle" class="modal-title">Write a Review</h2>
+          </div>
+          <button
+            type="button"
+            class="modal-close-btn"
+            [disabled]="isSubmittingReview()"
+            (click)="closeReviewModal()"
+            aria-label="Close review dialog">✕</button>
+        </div>
+
+        <div class="modal-body">
+          <div class="modal-ref-banner">
+            <div>
+              <span class="ref-sub">{{ target.restaurantName }}</span>
+              <strong class="ref-code">{{ formatDate(target.date) }} &bull; {{ target.time }}</strong>
+            </div>
+            <span class="modal-status-pill pill-completed">
+              {{ target.bookingRef }}
+            </span>
+          </div>
+
+          @if (reviewError()) {
+          <div class="edit-error-banner review-error-banner" role="alert">
+            <svg viewBox="0 0 20 20" fill="currentColor" class="alert-icon" aria-hidden="true">
+              <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd" />
+            </svg>
+            <span>{{ reviewError() }}</span>
+          </div>
+          }
+
+          <form (ngSubmit)="submitReview()" class="review-form" novalidate>
+            <!-- Interactive 1-5 Star Selection -->
+            <div class="form-group">
+              <span class="form-label" id="reviewRatingLabel">Your Overall Rating *</span>
+              <div class="star-rating-picker" role="radiogroup" aria-labelledby="reviewRatingLabel">
+                <div class="star-buttons-row" (mouseleave)="setReviewHoverRating(0)">
+                  @for (star of starRatingOptions; track star) {
+                  <button
+                    type="button"
+                    role="radio"
+                    class="star-pick-btn"
+                    [class.active]="star <= (reviewHoverRating() || reviewRating())"
+                    [attr.aria-checked]="reviewRating() === star"
+                    [attr.aria-label]="'Rate ' + star + ' out of 5 stars'"
+                    [disabled]="isSubmittingReview()"
+                    (mouseenter)="setReviewHoverRating(star)"
+                    (click)="selectReviewRating(star)">
+                    ★
+                  </button>
+                  }
+                </div>
+                <span class="rating-descriptor">
+                  {{ getRatingLabel(reviewHoverRating() || reviewRating()) }}
+                </span>
+              </div>
+            </div>
+
+            <!-- Comment Textarea + Character Counter -->
+            <div class="form-group">
+              <label for="reviewCommentInput" class="form-label review-comment-label">
+                <span>Your Dining Review *</span>
+                <span
+                  class="char-count"
+                  [class.char-limit-near]="reviewComment().length >= 900">
+                  {{ reviewComment().length }}/{{ maxReviewCommentLength }}
+                </span>
+              </label>
+              <textarea
+                id="reviewCommentInput"
+                name="reviewComment"
+                rows="4"
+                [maxlength]="maxReviewCommentLength"
+                [disabled]="isSubmittingReview()"
+                [ngModel]="reviewComment()"
+                (ngModelChange)="reviewComment.set($event)"
+                required
+                class="styled-textarea"
+                placeholder="Share what stood out about the cuisine, hospitality, and ambiance...">
+              </textarea>
+            </div>
+          </form>
+        </div>
+
+        <div class="modal-footer">
+          <button
+            type="button"
+            class="btn btn-outline review-cancel-btn"
+            [disabled]="isSubmittingReview()"
+            (click)="closeReviewModal()">
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary submit-review-btn"
+            [disabled]="isSubmittingReview()"
+            (click)="submitReview()">
+            @if (!isSubmittingReview()) {
+              <span>Submit Review</span>
+            } @else {
+              <span class="spinner" aria-hidden="true"></span>
+              <span>Publishing Review...</span>
             }
           </button>
         </div>

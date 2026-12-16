@@ -2,11 +2,12 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Router } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { BookingsComponent } from './bookings.component';
 import { BookingService } from '../../core/services/booking.service';
 import { PaymentService } from '../../core/services/payment.service';
 import { AuthService } from '../../core/services/auth.service';
+import { ReviewService } from '../../core/services/review.service';
 import { environment } from '../../../environments/environment';
 import { BookingDetails } from '../../core/models/booking.model';
 import { PaymentRecord } from '../../core/models/payment.model';
@@ -450,6 +451,219 @@ describe('BookingsComponent Customer History & Cancellation', () => {
       component.onCompletePayment(pendingBooking);
 
       expect(recSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  // --------------------------------------------------------------------------
+  // Customer Review Submission Flow (POST /api/reviews)
+  // --------------------------------------------------------------------------
+  describe('Customer Review Submission Flow', () => {
+    const completedBooking = mockBookings[1]; // DV-102, backendId: 102, status: 'completed'
+    const confirmedBooking = mockBookings[0]; // DV-101, status: 'confirmed'
+    const cancelledBooking = mockBookings[2]; // DV-103, status: 'cancelled'
+    const pendingBooking: BookingDetails = {
+      ...mockBookings[0],
+      bookingRef: 'DV-105',
+      backendId: 105,
+      status: 'pending'
+    };
+
+    it('should show Write a Review action only for completed non-mock bookings', () => {
+      loginCustomer(88);
+      vi.spyOn(bookingService, 'getCustomerBookings').mockReturnValue(
+        of([confirmedBooking, completedBooking, cancelledBooking, pendingBooking])
+      );
+
+      fixture.detectChanges();
+
+      expect(component.canReview(completedBooking)).toBe(true);
+      expect(component.canReview(confirmedBooking)).toBe(false);
+      expect(component.canReview(cancelledBooking)).toBe(false);
+      expect(component.canReview(pendingBooking)).toBe(false);
+
+      const cards: NodeListOf<HTMLElement> = fixture.nativeElement.querySelectorAll('.booking-card');
+      expect(cards.length).toBe(4);
+      expect(cards[0].querySelector('.write-review-btn')).toBeNull();
+      expect(cards[1].querySelector('.write-review-btn')).toBeTruthy();
+      expect(cards[2].querySelector('.write-review-btn')).toBeNull();
+      expect(cards[3].querySelector('.write-review-btn')).toBeNull();
+    });
+
+    it('should hide Write a Review for non-completed bookings and reject opening review modal', () => {
+      component.openReviewModal(confirmedBooking);
+      expect(component.bookingToReview()).toBeNull();
+
+      component.openReviewModal(cancelledBooking);
+      expect(component.bookingToReview()).toBeNull();
+
+      component.openReviewModal(pendingBooking);
+      expect(component.bookingToReview()).toBeNull();
+    });
+
+    it('should allow interactive 1-5 star selection inside the review modal', () => {
+      loginCustomer(88);
+      vi.spyOn(bookingService, 'getCustomerBookings').mockReturnValue(of([completedBooking]));
+      fixture.detectChanges();
+
+      const writeBtn: HTMLButtonElement = fixture.nativeElement.querySelector('.write-review-btn');
+      writeBtn.click();
+      fixture.detectChanges();
+
+      expect(component.bookingToReview()).toEqual(completedBooking);
+      const starButtons: NodeListOf<HTMLButtonElement> =
+        fixture.nativeElement.querySelectorAll('.star-pick-btn');
+      expect(starButtons.length).toBe(5);
+
+      // Select 3 stars
+      starButtons[2].click();
+      fixture.detectChanges();
+
+      expect(component.reviewRating()).toBe(3);
+      expect(starButtons[2].getAttribute('aria-checked')).toBe('true');
+      expect(starButtons[3].classList.contains('active')).toBe(false);
+    });
+
+    it('should validate required comment and display character counter up to 1000', () => {
+      loginCustomer(88);
+      vi.spyOn(bookingService, 'getCustomerBookings').mockReturnValue(of([completedBooking]));
+      const reviewService = TestBed.inject(ReviewService);
+      const createSpy = vi.spyOn(reviewService, 'createReview');
+
+      fixture.detectChanges();
+      component.openReviewModal(completedBooking);
+      component.reviewComment.set('   ');
+      fixture.detectChanges();
+
+      component.submitReview();
+      fixture.detectChanges();
+
+      expect(createSpy).not.toHaveBeenCalled();
+      expect(component.reviewError()).toContain('share a brief comment');
+
+      component.reviewComment.set('Delicious omakase');
+      fixture.detectChanges();
+      const charCountText = fixture.nativeElement.querySelector('.char-count')?.textContent?.trim();
+      expect(charCountText).toBe('17/1000');
+    });
+
+    it('should submit POST /api/reviews with strictly bookingId, rating, and comment without customerId or restaurantId', () => {
+      loginCustomer(88);
+      vi.spyOn(bookingService, 'getCustomerBookings').mockReturnValue(of([completedBooking]));
+      const reviewService = TestBed.inject(ReviewService);
+      const createSpy = vi
+        .spyOn(reviewService, 'createReview')
+        .mockReturnValue(of({ id: 901 }));
+
+      fixture.detectChanges();
+      component.openReviewModal(completedBooking);
+      component.selectReviewRating(4);
+      component.reviewComment.set('  Outstanding nigiri selection and attentive service!  ');
+
+      component.submitReview();
+      fixture.detectChanges();
+
+      expect(createSpy).toHaveBeenCalledTimes(1);
+      const payloadPassed = createSpy.mock.calls[0][0] as unknown as Record<string, unknown>;
+      expect(payloadPassed).toEqual({
+        bookingId: 102,
+        rating: 4,
+        comment: 'Outstanding nigiri selection and attentive service!'
+      });
+      expect(payloadPassed['customerId']).toBeUndefined();
+      expect(payloadPassed['restaurantId']).toBeUndefined();
+
+      expect(component.bookingToReview()).toBeNull();
+      expect(component.isSubmittingReview()).toBe(false);
+      expect(component.toastMessage()).toContain('Your review for Kyoto Kura has been published');
+      expect(component.canReview(completedBooking)).toBe(false);
+      expect(fixture.nativeElement.querySelector('.review-submitted-pill')).toBeTruthy();
+    });
+
+    it('should display backend duplicate-review error gracefully without closing modal', () => {
+      loginCustomer(88);
+      vi.spyOn(bookingService, 'getCustomerBookings').mockReturnValue(of([completedBooking]));
+      const reviewService = TestBed.inject(ReviewService);
+      vi.spyOn(reviewService, 'createReview').mockReturnValue(
+        throwError(() => ({
+          status: 409,
+          error: { statusCode: 409, message: 'A review has already been submitted for this booking.' }
+        }))
+      );
+
+      fixture.detectChanges();
+      component.openReviewModal(completedBooking);
+      component.selectReviewRating(5);
+      component.reviewComment.set('Trying to submit again');
+
+      component.submitReview();
+      fixture.detectChanges();
+
+      expect(component.isSubmittingReview()).toBe(false);
+      expect(component.bookingToReview()).toEqual(completedBooking);
+      expect(component.reviewError()).toBe('A review has already been submitted for this booking.');
+      expect(fixture.nativeElement.querySelector('.review-error-banner')?.textContent).toContain(
+        'A review has already been submitted for this booking.'
+      );
+    });
+
+    it('should display backend early-submission error gracefully when end time has not passed', () => {
+      loginCustomer(88);
+      vi.spyOn(bookingService, 'getCustomerBookings').mockReturnValue(of([completedBooking]));
+      const reviewService = TestBed.inject(ReviewService);
+      vi.spyOn(reviewService, 'createReview').mockReturnValue(
+        throwError(() => ({
+          status: 400,
+          error: { statusCode: 400, message: 'Review can only be submitted after the scheduled booking end time.' }
+        }))
+      );
+
+      fixture.detectChanges();
+      component.openReviewModal(completedBooking);
+      component.selectReviewRating(5);
+      component.reviewComment.set('Submitting before end time');
+
+      component.submitReview();
+      fixture.detectChanges();
+
+      expect(component.isSubmittingReview()).toBe(false);
+      expect(component.bookingToReview()).toEqual(completedBooking);
+      expect(component.reviewError()).toBe(
+        'Review can only be submitted after the scheduled booking end time.'
+      );
+    });
+
+    it('should prevent duplicate simultaneous review submissions while request is in progress', () => {
+      loginCustomer(88);
+      vi.spyOn(bookingService, 'getCustomerBookings').mockReturnValue(of([completedBooking]));
+      const reviewService = TestBed.inject(ReviewService);
+      const pending$ = new Subject<Record<string, unknown>>();
+      const createSpy = vi.spyOn(reviewService, 'createReview').mockReturnValue(pending$.asObservable());
+
+      fixture.detectChanges();
+      component.openReviewModal(completedBooking);
+      component.selectReviewRating(5);
+      component.reviewComment.set('Wonderful atmosphere');
+
+      // First submit starts request
+      component.submitReview();
+      fixture.detectChanges();
+      expect(component.isSubmittingReview()).toBe(true);
+
+      // Second submit attempt while first is still pending must be ignored
+      component.submitReview();
+      const submitBtn: HTMLButtonElement = fixture.nativeElement.querySelector('.submit-review-btn');
+      expect(submitBtn.disabled).toBe(true);
+      submitBtn.click();
+
+      expect(createSpy).toHaveBeenCalledTimes(1);
+
+      // Complete pending submission cleanly
+      pending$.next({ id: 902 });
+      pending$.complete();
+      fixture.detectChanges();
+
+      expect(component.isSubmittingReview()).toBe(false);
+      expect(component.bookingToReview()).toBeNull();
     });
   });
 });

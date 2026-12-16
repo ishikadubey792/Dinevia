@@ -39,6 +39,7 @@ export const ROUTE_PATH = {
   ADMIN_BOOKINGS: 'bookings',
   ADMIN_TABLES: 'tables',
   ADMIN_OPERATING_HOURS: 'operating-hours',
+  ADMIN_REVIEWS: 'reviews',
   ADMIN_WILDCARD: 'admin/**',
 
   // ── General Wildcard ──
@@ -75,6 +76,7 @@ export const APP_LINKS = {
     restaurants: () => '/admin/restaurants',
     bookings: () => '/admin/bookings',
     tables: () => '/admin/tables',
-    operatingHours: () => '/admin/operating-hours'
+    operatingHours: () => '/admin/operating-hours',
+    reviews: () => '/admin/reviews'
   }
 } as const;

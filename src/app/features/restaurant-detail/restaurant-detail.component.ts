@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { EMPTY, Subject, of } from 'rxjs';
+import { EMPTY, Subject, forkJoin, of } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
 import { NavbarComponent } from '../../shared/components/navbar/navbar.component';
 import { FooterComponent } from '../../shared/components/footer/footer.component';
@@ -17,8 +17,10 @@ import { BookingService } from '../../core/services/booking.service';
 import { AuthService } from '../../core/services/auth.service';
 import { WishlistService } from '../../core/services/wishlist.service';
 import { AuthModalService } from '../../core/services/auth-modal.service';
-import { Restaurant, MenuItem, DayHours, RestaurantReview, DEFAULT_FALLBACK_RESTAURANT_IMAGE } from '../../core/models/restaurant.model';
+import { Restaurant, MenuItem, DayHours, DEFAULT_FALLBACK_RESTAURANT_IMAGE } from '../../core/models/restaurant.model';
 import { RestaurantMediaService } from '../../core/services/restaurant-media.service';
+import { ReviewService } from '../../core/services/review.service';
+import { PublicReview, RestaurantReviewSummary } from '../../core/models/review.model';
 import {
   GalleryImageItem,
   MenuImageItem,
@@ -43,6 +45,10 @@ type AvailabilityTriggerPayload =
       key: string;
       seq: number;
     };
+
+type ReviewsTriggerPayload =
+  | { kind: 'clear' }
+  | { kind: 'fetch'; id: number };
 
 @Component({
   selector: 'app-restaurant-detail',
@@ -72,6 +78,7 @@ export class RestaurantDetailComponent implements OnInit {
   readonly wishlistService = inject(WishlistService);
   private readonly authModalService = inject(AuthModalService);
   private readonly mediaService = inject(RestaurantMediaService);
+  private readonly reviewService = inject(ReviewService);
 
   // Restaurant & Routing state
   private readonly rawRestaurant = signal<Restaurant | null>(null);
@@ -97,6 +104,13 @@ export class RestaurantDetailComponent implements OnInit {
   // Media loading triggers (parallel, isolated, cancellable)
   private readonly galleryLoadTrigger$ = new Subject<{ id: string | number }>();
   private readonly menuLoadTrigger$ = new Subject<{ id: string | number }>();
+  private readonly reviewsLoadTrigger$ = new Subject<ReviewsTriggerPayload>();
+
+  // Public Reviews & Rating Summary state
+  readonly publicReviews = signal<PublicReview[]>([]);
+  readonly reviewSummary = signal<RestaurantReviewSummary | null>(null);
+  readonly isLoadingReviews = signal<boolean>(false);
+  readonly reviewsError = signal<string | null>(null);
 
   // Real-time table availability state
   private readonly availabilityTrigger$ = new Subject<AvailabilityTriggerPayload>();
@@ -302,35 +316,31 @@ export class RestaurantDetailComponent implements OnInit {
     return items.filter(i => i.category === cat);
   });
 
-  // Computed: Customer reviews
-  readonly reviewsList = computed<RestaurantReview[]>(() => {
-    const r = this.restaurant();
-    if (!r) return [];
-    return this.restaurantService.getReviewsForRestaurant(r);
+  // Computed: Public Review Summary Metrics
+  readonly summaryAverageRating = computed<number>(() => {
+    const summary = this.reviewSummary();
+    return summary && summary.totalReviews > 0 ? summary.averageRating : 0;
   });
 
-  // Computed: Review score distribution metrics
-  readonly reviewMetrics = computed(() => {
-    const r = this.restaurant();
-    const score = r && typeof r.rating === 'number' && r.rating > 0 ? r.rating : 0;
-    if (score <= 0) {
-      return {
-        overall: 'New',
-        food: '—',
-        service: '—',
-        ambiance: '—',
-        cleanliness: '—',
-        recommendRate: '—'
-      };
-    }
-    return {
-      overall: score.toFixed(1),
-      food: Math.min(5.0, score + 0.05).toFixed(1),
-      service: '5.0',
-      ambiance: Math.min(5.0, score).toFixed(1),
-      cleanliness: '5.0',
-      recommendRate: '99%'
-    };
+  readonly summaryTotalReviews = computed<number>(() => {
+    return this.reviewSummary()?.totalReviews ?? 0;
+  });
+
+  readonly ratingDistribution = computed(() => {
+    const summary = this.reviewSummary();
+    const total = summary?.totalReviews ?? 0;
+    const rows = [
+      { stars: 5, label: '5 Stars', count: summary?.fiveStarCount ?? 0 },
+      { stars: 4, label: '4 Stars', count: summary?.fourStarCount ?? 0 },
+      { stars: 3, label: '3 Stars', count: summary?.threeStarCount ?? 0 },
+      { stars: 2, label: '2 Stars', count: summary?.twoStarCount ?? 0 },
+      { stars: 1, label: '1 Star', count: summary?.oneStarCount ?? 0 }
+    ];
+
+    return rows.map(row => ({
+      ...row,
+      percentage: total > 0 ? Math.round((row.count / total) * 100) : 0
+    }));
   });
 
   @HostListener('window:scroll')
@@ -377,6 +387,7 @@ export class RestaurantDetailComponent implements OnInit {
           this.rawRestaurant.set(null);
           this.resetAvailabilityState();
           this.resetMediaState();
+          this.resetReviewsState();
 
           return this.restaurantService.fetchRestaurantById(id);
         }),
@@ -536,6 +547,65 @@ export class RestaurantDetailComponent implements OnInit {
         }
       });
 
+    // Independent Public Reviews & Summary Loading
+    this.reviewsLoadTrigger$
+      .pipe(
+        switchMap(payload => {
+          if (payload.kind === 'clear') {
+            this.isLoadingReviews.set(false);
+            return EMPTY;
+          }
+
+          this.isLoadingReviews.set(true);
+          this.reviewsError.set(null);
+
+          return forkJoin({
+            reviews: this.reviewService.getPublicReviews(payload.id).pipe(
+              map(data => ({ ok: true as const, data })),
+              catchError(err => of({ ok: false as const, err }))
+            ),
+            summary: this.reviewService.getReviewSummary(payload.id).pipe(
+              map(data => ({ ok: true as const, data })),
+              catchError(err => of({ ok: false as const, err }))
+            )
+          });
+        }),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe(({ reviews, summary }) => {
+        this.isLoadingReviews.set(false);
+
+        if (reviews.ok) {
+          this.publicReviews.set(reviews.data);
+        } else {
+          this.publicReviews.set([]);
+        }
+
+        if (summary.ok) {
+          this.reviewSummary.set(summary.data);
+        } else {
+          this.reviewSummary.set(null);
+        }
+
+        if (!reviews.ok) {
+          this.reviewsError.set(
+            this.reviewService.extractErrorMessage(
+              reviews.err,
+              'Unable to load guest reviews right now. Please try again.'
+            )
+          );
+        } else if (!summary.ok) {
+          this.reviewsError.set(
+            this.reviewService.extractErrorMessage(
+              summary.err,
+              'Unable to load rating summary right now. Please try again.'
+            )
+          );
+        } else {
+          this.reviewsError.set(null);
+        }
+      });
+
     // Subscribe to route parameter changes
     this.route.paramMap
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -575,9 +645,16 @@ export class RestaurantDetailComponent implements OnInit {
     // Fetch availability immediately once restaurant details resolve
     this.requestAvailabilityRefresh(true);
 
-    // Fetch media in parallel (non-blocking, isolated)
+    // Fetch media & public reviews in parallel (non-blocking, isolated)
     this.galleryLoadTrigger$.next({ id: found.id });
     this.menuLoadTrigger$.next({ id: found.id });
+
+    const numericId = Math.trunc(Number(found.id));
+    if (Number.isFinite(numericId) && numericId > 0) {
+      this.reviewsLoadTrigger$.next({ kind: 'fetch', id: numericId });
+    } else {
+      this.resetReviewsState();
+    }
 
     // Scroll to top
     if (typeof window !== 'undefined') {
@@ -594,6 +671,48 @@ export class RestaurantDetailComponent implements OnInit {
     this.menuError.set(null);
     this.activeMenuPageIndex.set(0);
     this.isMenuLightboxOpen.set(false);
+  }
+
+  private resetReviewsState(): void {
+    this.publicReviews.set([]);
+    this.reviewSummary.set(null);
+    this.isLoadingReviews.set(false);
+    this.reviewsError.set(null);
+    this.reviewsLoadTrigger$.next({ kind: 'clear' });
+  }
+
+  retryReviewsLoad(): void {
+    const numericId = Math.trunc(Number(this.currentRestaurantId));
+    if (Number.isFinite(numericId) && numericId > 0) {
+      this.reviewsLoadTrigger$.next({ kind: 'fetch', id: numericId });
+    }
+  }
+
+  formatReviewDate(rawDate: string | null | undefined): string {
+    if (!rawDate) return '';
+    const parsed = new Date(rawDate);
+    if (Number.isNaN(parsed.getTime())) {
+      return rawDate;
+    }
+    return parsed.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric'
+    });
+  }
+
+  getStarArray(rating: number): boolean[] {
+    const filledCount = Math.max(0, Math.min(5, Math.round(Number(rating) || 0)));
+    return [1, 2, 3, 4, 5].map(star => star <= filledCount);
+  }
+
+  getReviewerDisplayName(review: PublicReview): string {
+    const name = typeof review.customerName === 'string' ? review.customerName.trim() : '';
+    return name.length > 0 ? name : 'Customer';
+  }
+
+  getReviewerInitial(review: PublicReview): string {
+    return this.getReviewerDisplayName(review).charAt(0).toUpperCase();
   }
 
   private resetAvailabilityState(): void {

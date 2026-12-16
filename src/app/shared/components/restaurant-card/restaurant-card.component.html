@@ -40,12 +40,12 @@
     <!-- Meta Bar: Rating -->
     <div class="card-meta">
       <div class="rating-box">
-        @if (restaurant.rating > 0) {
-          <span class="star-icon">★</span>
-          <span class="rating-score">{{ restaurant.rating.toFixed(1) }}</span>
-          <span class="review-count">({{ restaurant.reviewCount }})</span>
+        @if (hasPublishedReviews) {
+          <span class="star-icon" aria-hidden="true">★</span>
+          <span class="rating-score">{{ displayAverageRating.toFixed(1) }}</span>
+          <span class="review-count">({{ displayTotalReviews }} {{ displayTotalReviews === 1 ? 'review' : 'reviews' }})</span>
         } @else {
-          <span class="unrated-label">New &bull; Unrated</span>
+          <span class="unrated-label">No reviews</span>
         }
       </div>
     </div>

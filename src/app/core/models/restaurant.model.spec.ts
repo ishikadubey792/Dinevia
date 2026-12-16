@@ -221,9 +221,49 @@ describe('Restaurant Model & Location Utilities', () => {
       expect(restaurant.cuisines).toEqual(['South Indian']);
       expect(restaurant.rating).toBe(4.9);
       expect(restaurant.reviewCount).toBe(320);
+      expect(restaurant.averageRating).toBe(4.9);
+      expect(restaurant.totalReviews).toBe(320);
       expect(restaurant.priceRange).toBe('$$$$');
       expect(restaurant.location).toBe('Taj Coromandel, 37 MG Road, Chennai');
       expect(restaurant.neighborhood).toBe('Chennai');
+    });
+
+    it('should use backend averageRating and totalReviews as source of truth and preserve valid zero values', () => {
+      const reviewedDto: ApiRestaurantDto = {
+        id: 4005,
+        name: 'a2B',
+        address: '10 Anna Salai',
+        city: 'Chennai',
+        averageRating: 5,
+        totalReviews: 1,
+        rating: 2.1,
+        reviewCount: 99,
+        isActive: true
+      };
+
+      const reviewed = mapApiRestaurantToDomain(reviewedDto);
+      expect(reviewed.averageRating).toBe(5);
+      expect(reviewed.totalReviews).toBe(1);
+      expect(reviewed.rating).toBe(5);
+      expect(reviewed.reviewCount).toBe(1);
+
+      const zeroReviewsDto: ApiRestaurantDto = {
+        id: 4006,
+        name: 'Fresh Venue',
+        address: '15 Park St',
+        city: 'Kolkata',
+        averageRating: 0,
+        totalReviews: 0,
+        rating: 4.8,
+        reviewCount: 50,
+        isActive: true
+      };
+
+      const unreviewed = mapApiRestaurantToDomain(zeroReviewsDto);
+      expect(unreviewed.averageRating).toBe(0);
+      expect(unreviewed.totalReviews).toBe(0);
+      expect(unreviewed.rating).toBe(0);
+      expect(unreviewed.reviewCount).toBe(0);
     });
   });
 });

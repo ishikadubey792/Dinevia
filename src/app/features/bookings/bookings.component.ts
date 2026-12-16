@@ -13,6 +13,7 @@ import { ScrollRevealDirective } from '../../shared/directives/scroll-reveal.dir
 import { BookingService } from '../../core/services/booking.service';
 import { PaymentService } from '../../core/services/payment.service';
 import { AuthService } from '../../core/services/auth.service';
+import { ReviewService } from '../../core/services/review.service';
 import {
   BookingDetails,
   UpdateBookingRequest,
@@ -47,6 +48,7 @@ export class BookingsComponent implements OnInit {
   private readonly bookingService = inject(BookingService);
   private readonly paymentService = inject(PaymentService);
   private readonly authService = inject(AuthService);
+  private readonly reviewService = inject(ReviewService);
   private readonly router = inject(Router);
 
   readonly allBookings = signal<BookingDetails[]>([]);
@@ -77,6 +79,17 @@ export class BookingsComponent implements OnInit {
 
   // Feedback toast
   readonly toastMessage = signal<string | null>(null);
+
+  // Write a Review Modal state
+  readonly bookingToReview = signal<BookingDetails | null>(null);
+  readonly reviewRating = signal<number>(5);
+  readonly reviewHoverRating = signal<number>(0);
+  readonly reviewComment = signal<string>('');
+  readonly isSubmittingReview = signal<boolean>(false);
+  readonly reviewError = signal<string | null>(null);
+  readonly reviewedBookingIds = signal<Set<number>>(new Set());
+  readonly starRatingOptions = [1, 2, 3, 4, 5] as const;
+  readonly maxReviewCommentLength = 1000;
 
   readonly cancellationReasons = [
     'Schedule conflict',
@@ -538,6 +551,203 @@ export class BookingsComponent implements OnInit {
           this.showToast(msg || 'Unable to initiate payment guarantee. Please try again.');
         }
       });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Write a Review Modal Flow (POST /api/reviews)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Determines whether a booking can show the "Write a Review" button.
+   * Only completed, non-mock bookings with a numeric backend ID are eligible in the UI;
+   * the backend remains the final authority for scheduled end time and duplicate validation.
+   */
+  canReview(b: BookingDetails): boolean {
+    if (b.status !== 'completed' || b.isMockReservation) {
+      return false;
+    }
+    const bookingId = this.resolveBookingId(b);
+    return bookingId !== null && !this.reviewedBookingIds().has(bookingId);
+  }
+
+  hasSubmittedReview(b: BookingDetails): boolean {
+    const bookingId = this.resolveBookingId(b);
+    return bookingId !== null && this.reviewedBookingIds().has(bookingId);
+  }
+
+  openReviewModal(b: BookingDetails): void {
+    if (!this.canReview(b)) {
+      return;
+    }
+    if (this.selectedBooking()) {
+      this.selectedBooking.set(null);
+    }
+    this.bookingToReview.set(b);
+    this.reviewRating.set(5);
+    this.reviewHoverRating.set(0);
+    this.reviewComment.set('');
+    this.reviewError.set(null);
+    this.isSubmittingReview.set(false);
+  }
+
+  closeReviewModal(): void {
+    if (this.isSubmittingReview()) {
+      return;
+    }
+    this.bookingToReview.set(null);
+    this.reviewHoverRating.set(0);
+    this.reviewError.set(null);
+  }
+
+  selectReviewRating(rating: number): void {
+    if (this.isSubmittingReview()) {
+      return;
+    }
+    if (rating >= 1 && rating <= 5) {
+      this.reviewRating.set(rating);
+      this.reviewError.set(null);
+    }
+  }
+
+  setReviewHoverRating(rating: number): void {
+    this.reviewHoverRating.set(rating);
+  }
+
+  getRatingLabel(rating: number): string {
+    const labels: Record<number, string> = {
+      1: '1 — Poor',
+      2: '2 — Fair',
+      3: '3 — Good',
+      4: '4 — Very Good',
+      5: '5 — Extraordinary'
+    };
+    return labels[rating] ?? 'Select Rating';
+  }
+
+  submitReview(): void {
+    if (this.isSubmittingReview()) {
+      return;
+    }
+
+    const target = this.bookingToReview();
+    if (!target) {
+      return;
+    }
+
+    this.reviewError.set(null);
+
+    const bookingId = this.resolveBookingId(target);
+    if (!bookingId) {
+      this.reviewError.set('Unable to submit review: invalid booking identifier.');
+      return;
+    }
+
+    const rating = Math.trunc(Number(this.reviewRating()));
+    if (!Number.isFinite(rating) || rating < 1 || rating > 5) {
+      this.reviewError.set('Please select a star rating between 1 and 5.');
+      return;
+    }
+
+    const trimmedComment = this.reviewComment().trim();
+    if (!trimmedComment) {
+      this.reviewError.set('Please share a brief comment about your dining experience.');
+      return;
+    }
+
+    if (trimmedComment.length > this.maxReviewCommentLength) {
+      this.reviewError.set(`Review comment cannot exceed ${this.maxReviewCommentLength} characters.`);
+      return;
+    }
+
+    this.isSubmittingReview.set(true);
+
+    this.reviewService
+      .createReview({
+        bookingId,
+        rating,
+        comment: trimmedComment
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.isSubmittingReview.set(false);
+          const nextSet = new Set(this.reviewedBookingIds());
+          nextSet.add(bookingId);
+          this.reviewedBookingIds.set(nextSet);
+          this.bookingToReview.set(null);
+          this.reviewHoverRating.set(0);
+          this.reviewError.set(null);
+          this.showToast(
+            `Thank you! Your review for ${target.restaurantName} has been published.`
+          );
+        },
+        error: (err) => {
+          this.isSubmittingReview.set(false);
+          this.reviewError.set(this.extractReviewErrorMessage(err));
+        }
+      });
+  }
+
+  private resolveBookingId(b: BookingDetails): number | null {
+    const rawId =
+      b.backendId ??
+      (b.bookingRef.startsWith('DV-')
+        ? Number(b.bookingRef.replace('DV-', ''))
+        : null);
+    if (rawId !== null && Number.isFinite(rawId) && rawId > 0) {
+      return Math.trunc(rawId);
+    }
+    return null;
+  }
+
+  private extractReviewErrorMessage(err: unknown): string {
+    if (err && typeof err === 'object' && 'status' in err) {
+      const httpErr = err as { status: number; error?: unknown };
+      const body = httpErr.error;
+
+      if (httpErr.status === 0) {
+        return 'Unable to reach the review service. Please check your internet connection.';
+      }
+      if (httpErr.status === 401) {
+        return 'Your session has expired. Please log in again to submit a review.';
+      }
+
+      if (body && typeof body === 'object') {
+        const record = body as Record<string, unknown>;
+        const directMsg = record['message'] ?? record['detail'] ?? record['title'];
+        if (typeof directMsg === 'string' && directMsg.trim().length > 0) {
+          return directMsg.trim();
+        }
+        const validationErrors = record['errors'];
+        if (validationErrors && typeof validationErrors === 'object') {
+          for (const value of Object.values(validationErrors as Record<string, unknown>)) {
+            if (Array.isArray(value) && typeof value[0] === 'string' && value[0].trim()) {
+              return value[0].trim();
+            }
+          }
+        }
+      } else if (typeof body === 'string' && body.trim().length > 0) {
+        return body.trim();
+      }
+
+      if (httpErr.status === 409) {
+        return 'A review has already been submitted for this booking.';
+      }
+      if (httpErr.status === 403) {
+        return 'You are not authorized to review this booking.';
+      }
+      if (httpErr.status === 404) {
+        return 'This booking could not be found.';
+      }
+      if (httpErr.status === 400 || httpErr.status === 422) {
+        return 'This booking cannot be reviewed right now. Please verify your rating and comment.';
+      }
+    }
+
+    return this.reviewService.extractErrorMessage(
+      err,
+      'Unable to submit your review right now. Please try again.'
+    );
   }
 
   private showToast(msg: string): void {

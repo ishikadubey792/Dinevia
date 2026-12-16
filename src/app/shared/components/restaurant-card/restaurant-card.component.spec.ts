@@ -220,4 +220,51 @@ describe('RestaurantCardComponent Fallback Image & Behavior', () => {
     const distanceTag = fixture.nativeElement.querySelector('.distance-tag');
     expect(distanceTag).toBeNull();
   });
+
+  it('should display averageRating with star and singular/plural review count when totalReviews > 0', () => {
+    fixture.componentRef.setInput('restaurant', {
+      ...mockRestaurant,
+      averageRating: 5,
+      totalReviews: 1,
+      rating: 5,
+      reviewCount: 1
+    });
+    fixture.detectChanges();
+
+    const ratingBox: HTMLElement = fixture.nativeElement.querySelector('.rating-box');
+    expect(ratingBox.querySelector('.star-icon')?.textContent?.trim()).toBe('★');
+    expect(ratingBox.querySelector('.rating-score')?.textContent?.trim()).toBe('5.0');
+    expect(ratingBox.querySelector('.review-count')?.textContent?.trim()).toBe('(1 review)');
+    expect(ratingBox.querySelector('.unrated-label')).toBeNull();
+
+    fixture.componentRef.setInput('restaurant', {
+      ...mockRestaurant,
+      averageRating: 4.8,
+      totalReviews: 124,
+      rating: 4.8,
+      reviewCount: 124
+    });
+    fixture.detectChanges();
+
+    expect(ratingBox.querySelector('.rating-score')?.textContent?.trim()).toBe('4.8');
+    expect(ratingBox.querySelector('.review-count')?.textContent?.trim()).toBe('(124 reviews)');
+  });
+
+  it('should show "No reviews" when totalReviews is 0 without falling back to legacy rating', () => {
+    fixture.componentRef.setInput('restaurant', {
+      ...mockRestaurant,
+      averageRating: 0,
+      totalReviews: 0,
+      rating: 4.9,
+      reviewCount: 312
+    });
+    fixture.detectChanges();
+
+    const ratingBox: HTMLElement = fixture.nativeElement.querySelector('.rating-box');
+    expect(component.hasPublishedReviews).toBe(false);
+    expect(ratingBox.querySelector('.rating-score')).toBeNull();
+    expect(ratingBox.querySelector('.star-icon')).toBeNull();
+    expect(ratingBox.querySelector('.unrated-label')?.textContent?.trim()).toBe('No reviews');
+    expect(ratingBox.textContent).not.toContain('New');
+  });
 });

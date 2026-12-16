@@ -1,0 +1,298 @@
+<div class="owner-reviews-container">
+  <!-- Toast Notification -->
+  @if (toastMessage()) {
+    <div class="admin-toast" role="status" aria-live="polite">
+      <span class="d-icon d-icon-check toast-icon" aria-hidden="true"></span>
+      <span>{{ toastMessage() }}</span>
+    </div>
+  }
+
+  <!-- Page Header -->
+  <section class="page-header">
+    <div class="header-text">
+      <div class="kicker-pill">
+        <span class="sparkle">✦</span>
+        <span>GUEST FEEDBACK &amp; HOSPITALITY</span>
+      </div>
+      <h1 class="page-title">Guest Reviews</h1>
+      <p class="page-desc">
+        View verified guest feedback for your establishments and respond thoughtfully to published reviews.
+      </p>
+    </div>
+  </section>
+
+  <!-- Restaurant Selector / Loading / Error -->
+  @if (isLoadingRestaurants()) {
+    <app-loading-spinner message="Loading your establishments..."></app-loading-spinner>
+  } @else if (restaurantsError()) {
+    <app-error-alert
+      title="Unable to Load Establishments"
+      [message]="restaurantsError()!"
+      retryLabel="Retry"
+      (retry)="loadOwnedRestaurants()">
+    </app-error-alert>
+  } @else if (restaurants().length === 0) {
+    <app-empty-state
+      icon="building"
+      title="No Registered Establishments"
+      description="Register your restaurant first to view guest reviews and respond to diners."
+      actionLabel="Register Restaurant"
+      actionRoute="/admin/register">
+    </app-empty-state>
+  } @else {
+    <!-- Owned Restaurant Selector Strip -->
+    <section class="restaurant-selector-card">
+      <div class="selector-content">
+        <div class="selector-label-group">
+          <label for="owner-reviews-rest-select" class="selector-label">Selected Establishment</label>
+          <span class="selector-sublabel">Showing verified reviews for your owned venue</span>
+        </div>
+
+        <div class="selector-control-group">
+          <select
+            id="owner-reviews-rest-select"
+            class="restaurant-select"
+            [ngModel]="selectedRestaurantId()"
+            (ngModelChange)="onRestaurantChange($event)">
+            @for (rest of restaurants(); track rest.id) {
+              <option [value]="rest.id">{{ rest.name }} ({{ rest.city }})</option>
+            }
+          </select>
+
+          @if (activeRestaurant(); as active) {
+            <div class="active-sanctuary-pill">
+              <span class="pill-dot"></span>
+              <span class="pill-text">{{ active.city }} &bull; {{ active.cuisines[0] || 'Fine Dining' }}</span>
+            </div>
+          }
+        </div>
+      </div>
+    </section>
+
+    <!-- Loading / Error / Reviews Content -->
+    @if (isLoadingReviews()) {
+      <app-loading-spinner
+        message="Loading guest reviews..."
+        subtitle="Retrieving verified diner feedback for your restaurant...">
+      </app-loading-spinner>
+    } @else if (reviewsError()) {
+      <app-error-alert
+        title="Unable to Load Reviews"
+        [message]="reviewsError()!"
+        retryLabel="Retry Connection"
+        (retry)="retryReviewsLoad()">
+      </app-error-alert>
+    } @else {
+      <!-- Summary Metrics & Filter Bar -->
+      <section class="reviews-toolbar">
+        <div class="kpi-strip">
+          <div class="kpi-chip">
+            <span class="kpi-val">{{ totalReviewsCount() }}</span>
+            <span class="kpi-lbl">Total Reviews</span>
+          </div>
+          <div class="kpi-chip">
+            <span class="kpi-val">{{ publishedCount() }}</span>
+            <span class="kpi-lbl">Published</span>
+          </div>
+          <div class="kpi-chip">
+            <span class="kpi-val">{{ repliedCount() }}</span>
+            <span class="kpi-lbl">Replied</span>
+          </div>
+        </div>
+
+        <div class="status-filter-row" role="group" aria-label="Filter reviews by status">
+          <button
+            type="button"
+            class="filter-pill-btn"
+            [class.active]="statusFilter() === 'all'"
+            (click)="statusFilter.set('all')">
+            All ({{ totalReviewsCount() }})
+          </button>
+          <button
+            type="button"
+            class="filter-pill-btn"
+            [class.active]="statusFilter() === 'published'"
+            (click)="statusFilter.set('published')">
+            Published ({{ publishedCount() }})
+          </button>
+          <button
+            type="button"
+            class="filter-pill-btn"
+            [class.active]="statusFilter() === 'hidden'"
+            (click)="statusFilter.set('hidden')">
+            Hidden
+          </button>
+        </div>
+      </section>
+
+      <!-- Reviews Feed or Empty State -->
+      @if (filteredReviews().length === 0) {
+        <app-empty-state
+          containerClass="owner-reviews-empty"
+          icon="default"
+          [title]="reviews().length === 0 ? 'No Guest Reviews Yet' : 'No Reviews Match Filter'"
+          [description]="reviews().length === 0 ? 'Guest reviews for this restaurant will appear here once verified diners submit feedback.' : 'Try switching the status filter to view all reviews for this restaurant.'">
+        </app-empty-state>
+      } @else {
+        <div class="owner-reviews-list">
+          @for (rev of filteredReviews(); track rev.id) {
+            <article class="owner-review-card">
+              <div class="review-card-top">
+                <div class="review-meta-left">
+                  <div class="star-row" [attr.aria-label]="rev.rating + ' out of 5 stars'">
+                    @for (filled of getStarArray(rev.rating); track $index) {
+                      <span [class.star-filled]="filled" [class.star-muted]="!filled">★</span>
+                    }
+                    <span class="rating-number">{{ rev.rating }}.0</span>
+                  </div>
+                  <span class="review-date-label">
+                    {{ formatDate(rev.createdAt) }}
+                    @if (rev.updatedAt) {
+                      &bull; Updated {{ formatDate(rev.updatedAt) }}
+                    }
+                  </span>
+                </div>
+
+                <div class="review-meta-right">
+                  <span class="review-status-badge" [class]="getStatusBadgeClass(rev.status)">
+                    {{ rev.status || 'Unknown' }}
+                  </span>
+                </div>
+              </div>
+
+              <p class="review-comment-text">{{ rev.comment }}</p>
+
+              <!-- Existing Owner Reply -->
+              @if (getReplyForReview(rev.id); as existingReply) {
+                <div class="existing-reply-card">
+                  <div class="existing-reply-header">
+                    <span class="reply-badge">Your Response</span>
+                    <span class="reply-date">
+                      @if (existingReply.updatedAt) {
+                        Updated {{ formatDate(existingReply.updatedAt) }}
+                      } @else {
+                        {{ formatDate(existingReply.createdAt) }}
+                      }
+                    </span>
+                  </div>
+                  <p class="existing-reply-body">{{ existingReply.reply }}</p>
+                </div>
+              }
+
+              <!-- Actions Footer -->
+              <div class="review-card-actions">
+                @if (isPublishedReview(rev)) {
+                  <button
+                    type="button"
+                    class="btn btn-sm reply-action-btn"
+                    [class.btn-primary]="!getReplyForReview(rev.id)"
+                    [class.btn-outline]="!!getReplyForReview(rev.id)"
+                    (click)="openReplyModal(rev)">
+                    @if (getReplyForReview(rev.id)) {
+                      <span>Edit Reply</span>
+                    } @else {
+                      <span>Reply</span>
+                    }
+                  </button>
+                } @else {
+                  <span class="reply-unavailable-note">
+                    Replies are available only for Published reviews.
+                  </span>
+                }
+              </div>
+            </article>
+          }
+        </div>
+      }
+    }
+  }
+
+  <!-- Owner Reply Modal -->
+  @if (replyingReview(); as target) {
+    <div
+      class="modal-backdrop"
+      (click)="closeReplyModal()"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ownerReplyModalTitle">
+      <div class="modal-dialog owner-reply-dialog" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <div>
+            <span class="eyebrow">Hospitality Response</span>
+            <h2 id="ownerReplyModalTitle" class="modal-title">
+              {{ isEditingExistingReply() ? 'Edit Reply' : 'Reply to Guest Review' }}
+            </h2>
+          </div>
+          <button
+            type="button"
+            class="modal-close-btn"
+            [disabled]="isSavingReply()"
+            (click)="closeReplyModal()"
+            aria-label="Close reply dialog">✕</button>
+        </div>
+
+        <div class="modal-body">
+          <div class="quoted-review-box">
+            <div class="quoted-top">
+              <span class="quoted-stars">{{ target.rating }}.0 ★</span>
+              <span class="quoted-date">{{ formatDate(target.createdAt) }}</span>
+            </div>
+            <p class="quoted-comment">"{{ target.comment }}"</p>
+          </div>
+
+          @if (replyError()) {
+            <div class="reply-error-banner" role="alert">
+              <span>{{ replyError() }}</span>
+            </div>
+          }
+
+          <form (ngSubmit)="submitReply()" class="reply-form" novalidate>
+            <div class="form-group">
+              <label for="ownerReplyTextarea" class="form-label reply-label-row">
+                <span>Your Response *</span>
+                <span
+                  class="char-counter"
+                  [class.over-limit]="replyText().length > maxReplyLength">
+                  {{ replyText().length }}/{{ maxReplyLength }}
+                </span>
+              </label>
+              <textarea
+                id="ownerReplyTextarea"
+                name="ownerReplyText"
+                rows="4"
+                [disabled]="isSavingReply()"
+                [ngModel]="replyText()"
+                (ngModelChange)="replyText.set($event)"
+                class="reply-textarea"
+                placeholder="Write a warm, professional response to your guest's feedback...">
+              </textarea>
+            </div>
+          </form>
+        </div>
+
+        <div class="modal-footer">
+          <button
+            type="button"
+            class="btn btn-outline cancel-reply-btn"
+            [disabled]="isSavingReply()"
+            (click)="closeReplyModal()">
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary submit-owner-reply-btn"
+            [disabled]="isSavingReply()"
+            (click)="submitReply()">
+            @if (isSavingReply()) {
+              <span>Saving Reply...</span>
+            } @else if (isEditingExistingReply()) {
+              <span>Update Reply</span>
+            } @else {
+              <span>Post Reply</span>
+            }
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+</div>

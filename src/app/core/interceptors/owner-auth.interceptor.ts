@@ -42,6 +42,7 @@ function getNormalizedApiPath(url: string, apiUrl: string): string | null {
  * - Cuisines lookup: GET /cuisines
  * - Booking availability: GET /bookings/availability
  * - Restaurant public discovery: GET /restaurants, GET /restaurants/{id} (excluding /restaurants/my-restaurants)
+ * - Public restaurant reviews & summary: GET /reviews/restaurant/{restaurantId}, GET /reviews/restaurant/{restaurantId}/summary
  */
 function isPublicEndpoint(path: string, method: string): boolean {
   const upperMethod = method.toUpperCase();
@@ -84,6 +85,13 @@ function isPublicEndpoint(path: string, method: string): boolean {
     // Public restaurant menu images discovery: GET /restaurants/{restaurantId}/menu-images
     const menuImagesMatch = path.match(/^\/restaurants\/[^/]+\/menu-images$/);
     if (menuImagesMatch) {
+      return true;
+    }
+
+    // Public restaurant reviews listing & summary:
+    // - GET /reviews/restaurant/{restaurantId}
+    // - GET /reviews/restaurant/{restaurantId}/summary
+    if (/^\/reviews\/restaurant\/[^/]+(\/summary)?$/.test(path)) {
       return true;
     }
   }
@@ -193,6 +201,17 @@ function isOwnerProtectedEndpoint(path: string, method: string): boolean {
     }
   }
 
+  // 10. Restaurant reviews owner management:
+  // - GET /reviews/owner/restaurant/{restaurantId}
+  // - PUT /reviews/owner/{reviewId}/reply
+  if (upperMethod === 'GET' && /^\/reviews\/owner\/restaurant\/[^/]+$/.test(path)) {
+    return true;
+  }
+
+  if (upperMethod === 'PUT' && /^\/reviews\/owner\/[^/]+\/reply$/.test(path)) {
+    return true;
+  }
+
   return false;
 }
 
@@ -297,6 +316,11 @@ function isCustomerProtectedEndpoint(path: string, method: string): boolean {
 
   // 8. Customer wishlist endpoints (GET /api/wishlist, POST /api/wishlist/{restaurantId}, DELETE /api/wishlist/{restaurantId})
   if (path === '/wishlist' || path.startsWith('/wishlist/')) {
+    return true;
+  }
+
+  // 9. Customer review creation: POST /api/reviews
+  if (path === '/reviews' && upperMethod === 'POST') {
     return true;
   }
 

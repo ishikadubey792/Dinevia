@@ -867,4 +867,190 @@ describe('ownerAuthInterceptor & authInterceptor', () => {
       expect(navigateSpy).not.toHaveBeenCalled();
     });
   });
+
+  // --------------------------------------------------------------------------
+  // 7. Restaurant Reviews & Owner Replies Endpoints
+  // --------------------------------------------------------------------------
+  describe('Restaurant Reviews & Owner Replies Endpoints', () => {
+    const activateCustomer = () =>
+      authService.setCustomerSession({
+        id: 1001,
+        name: 'Ishika Patron',
+        email: 'ishika@example.com',
+        role: 'Customer',
+        accessToken: validCustomerJwt,
+        tokenType: 'Bearer',
+        expiresIn: 3600
+      });
+
+    const activateOwner = () =>
+      authService.setOwnerSession({
+        id: 'owner-44',
+        name: 'Chef Julien Laurent',
+        email: 'chef.julien@legabriel.fr',
+        role: 'RestaurantOwner',
+        accessToken: validOwnerJwt,
+        tokenType: 'Bearer',
+        expiresIn: 3600
+      });
+
+    it('should attach ONLY Customer JWT on POST /api/reviews (even when Owner is also logged in)', () => {
+      activateCustomer();
+      activateOwner();
+
+      const reviewPayload = {
+        restaurantId: 15,
+        rating: 5,
+        comment: 'Exquisite saffron risotto and attentive service.'
+      };
+
+      http.post(`${environment.apiUrl}/reviews`, reviewPayload).subscribe();
+      const absReq = httpTesting.expectOne(`${environment.apiUrl}/reviews`);
+      expect(absReq.request.headers.get('Authorization')).toBe(`Bearer ${validCustomerJwt}`);
+      expect(absReq.request.headers.get('Authorization')).not.toContain(validOwnerJwt);
+      expect(absReq.request.body).toEqual(reviewPayload);
+      absReq.flush({ statusCode: 201, data: { id: 101 } });
+
+      http.post('/api/reviews', reviewPayload).subscribe();
+      const relReq = httpTesting.expectOne('/api/reviews');
+      expect(relReq.request.headers.get('Authorization')).toBe(`Bearer ${validCustomerJwt}`);
+      relReq.flush({ statusCode: 201, data: { id: 102 } });
+    });
+
+    it('should NEVER attach Owner JWT on POST /api/reviews when only Owner is authenticated', () => {
+      activateOwner();
+      expect(authService.isCustomerAuthenticated()).toBe(false);
+
+      http.post(`${environment.apiUrl}/reviews`, { restaurantId: 15, rating: 5 }).subscribe({
+        next: () => {},
+        error: () => {}
+      });
+
+      const req = httpTesting.expectOne(`${environment.apiUrl}/reviews`);
+      expect(req.request.headers.has('Authorization')).toBe(false);
+      req.flush({ statusCode: 401 }, { status: 401, statusText: 'Unauthorized' });
+    });
+
+    it('should keep GET /api/reviews/restaurant/{id} and /summary public with no Authorization header', () => {
+      activateCustomer();
+      activateOwner();
+
+      http.get(`${environment.apiUrl}/reviews/restaurant/15`).subscribe();
+      const listReq = httpTesting.expectOne(`${environment.apiUrl}/reviews/restaurant/15`);
+      expect(listReq.request.headers.has('Authorization')).toBe(false);
+      listReq.flush({ statusCode: 200, data: [] });
+
+      http.get('/api/reviews/restaurant/15?page=1&sort=newest').subscribe();
+      const relListReq = httpTesting.expectOne('/api/reviews/restaurant/15?page=1&sort=newest');
+      expect(relListReq.request.headers.has('Authorization')).toBe(false);
+      relListReq.flush({ statusCode: 200, data: [] });
+
+      http.get(`${environment.apiUrl}/reviews/restaurant/15/summary`).subscribe();
+      const summaryReq = httpTesting.expectOne(`${environment.apiUrl}/reviews/restaurant/15/summary`);
+      expect(summaryReq.request.headers.has('Authorization')).toBe(false);
+      summaryReq.flush({ statusCode: 200, data: { averageRating: 4.8, totalReviews: 12 } });
+    });
+
+    it('should attach ONLY Owner JWT on GET /api/reviews/owner/restaurant/{id} and PUT /api/reviews/owner/{reviewId}/reply', () => {
+      activateCustomer();
+      activateOwner();
+
+      http.get(`${environment.apiUrl}/reviews/owner/restaurant/15`).subscribe();
+      const ownerListReq = httpTesting.expectOne(`${environment.apiUrl}/reviews/owner/restaurant/15`);
+      expect(ownerListReq.request.headers.get('Authorization')).toBe(`Bearer ${validOwnerJwt}`);
+      expect(ownerListReq.request.headers.get('Authorization')).not.toContain(validCustomerJwt);
+      ownerListReq.flush({ statusCode: 200, data: [] });
+
+      const replyPayload = { reply: 'Thank you for dining with us!' };
+      http.put(`${environment.apiUrl}/reviews/owner/77/reply`, replyPayload).subscribe();
+      const replyReq = httpTesting.expectOne(`${environment.apiUrl}/reviews/owner/77/reply`);
+      expect(replyReq.request.headers.get('Authorization')).toBe(`Bearer ${validOwnerJwt}`);
+      expect(replyReq.request.headers.get('Authorization')).not.toContain(validCustomerJwt);
+      expect(replyReq.request.body).toEqual(replyPayload);
+      replyReq.flush({ statusCode: 200, data: { id: 77 } });
+    });
+
+    it('should NEVER attach Customer JWT on owner review endpoints when only Customer is authenticated', () => {
+      activateCustomer();
+      expect(authService.isOwnerAuthenticated()).toBe(false);
+
+      http.get(`${environment.apiUrl}/reviews/owner/restaurant/15`).subscribe({
+        next: () => {},
+        error: () => {}
+      });
+      const ownerListReq = httpTesting.expectOne(`${environment.apiUrl}/reviews/owner/restaurant/15`);
+      expect(ownerListReq.request.headers.has('Authorization')).toBe(false);
+      ownerListReq.flush({ statusCode: 401 }, { status: 401, statusText: 'Unauthorized' });
+
+      http.put(`${environment.apiUrl}/reviews/owner/77/reply`, { reply: 'Unauthorized' }).subscribe({
+        next: () => {},
+        error: () => {}
+      });
+      const replyReq = httpTesting.expectOne(`${environment.apiUrl}/reviews/owner/77/reply`);
+      expect(replyReq.request.headers.has('Authorization')).toBe(false);
+      replyReq.flush({ statusCode: 401 }, { status: 401, statusText: 'Unauthorized' });
+    });
+
+    it('should NOT attach any token on unknown or unsupported /reviews paths', () => {
+      activateCustomer();
+      activateOwner();
+
+      http.get(`${environment.apiUrl}/reviews`).subscribe();
+      const getRootReq = httpTesting.expectOne(`${environment.apiUrl}/reviews`);
+      expect(getRootReq.request.headers.has('Authorization')).toBe(false);
+      getRootReq.flush([]);
+
+      http.delete(`${environment.apiUrl}/reviews/77`).subscribe();
+      const delReq = httpTesting.expectOne(`${environment.apiUrl}/reviews/77`);
+      expect(delReq.request.headers.has('Authorization')).toBe(false);
+      delReq.flush({});
+
+      http.post(`${environment.apiUrl}/reviews/owner/77/reply`, { reply: 'Wrong verb' }).subscribe();
+      const postReplyReq = httpTesting.expectOne(`${environment.apiUrl}/reviews/owner/77/reply`);
+      expect(postReplyReq.request.headers.has('Authorization')).toBe(false);
+      postReplyReq.flush({});
+
+      http.get(`${environment.apiUrl}/reviews/restaurant/15/unknown`).subscribe();
+      const unknownPubReq = httpTesting.expectOne(`${environment.apiUrl}/reviews/restaurant/15/unknown`);
+      expect(unknownPubReq.request.headers.has('Authorization')).toBe(false);
+      unknownPubReq.flush({});
+    });
+
+    it('should handle 401 isolation properly for Customer review creation and Owner review endpoints', () => {
+      activateCustomer();
+      activateOwner();
+
+      vi.spyOn(router, 'url', 'get').mockReturnValue('/restaurants/15');
+      const navigateSpy = vi.spyOn(router, 'navigate');
+
+      // 1. Customer 401 on POST /reviews clears ONLY customer session
+      http.post(`${environment.apiUrl}/reviews`, { restaurantId: 15, rating: 5 }).subscribe({
+        next: () => expect.unreachable('Should fail with 401'),
+        error: () => {}
+      });
+      const custReq = httpTesting.expectOne(`${environment.apiUrl}/reviews`);
+      custReq.flush({ statusCode: 401 }, { status: 401, statusText: 'Unauthorized' });
+
+      expect(authService.isCustomerAuthenticated()).toBe(false);
+      expect(authService.isOwnerAuthenticated()).toBe(true);
+      expect(navigateSpy).toHaveBeenCalledWith(['/login'], {
+        queryParams: { returnUrl: '/restaurants/15' }
+      });
+
+      // Re-activate customer and trigger 401 on Owner PUT /reviews/owner/77/reply
+      activateCustomer();
+      navigateSpy.mockClear();
+
+      http.put(`${environment.apiUrl}/reviews/owner/77/reply`, { reply: 'Thanks!' }).subscribe({
+        next: () => expect.unreachable('Should fail with 401'),
+        error: () => {}
+      });
+      const ownerReq = httpTesting.expectOne(`${environment.apiUrl}/reviews/owner/77/reply`);
+      ownerReq.flush({ statusCode: 401 }, { status: 401, statusText: 'Unauthorized' });
+
+      expect(authService.isOwnerAuthenticated()).toBe(false);
+      expect(authService.isCustomerAuthenticated()).toBe(true);
+      expect(navigateSpy).toHaveBeenCalledWith(['/admin/login']);
+    });
+  });
 });

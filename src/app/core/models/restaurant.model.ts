@@ -42,6 +42,8 @@ export interface Restaurant {
   latitude?: number | null;
   longitude?: number | null;
   distanceKm?: number;
+  averageRating?: number;
+  totalReviews?: number;
   rating: number;
   reviewCount: number;
   priceRange: '$$' | '$$$' | '$$$$';
@@ -96,6 +98,8 @@ export interface ApiRestaurantDto {
   cuisines?: string[];
   cuisineNames?: string[];
   cuisine?: string;
+  averageRating?: number | null;
+  totalReviews?: number | null;
   rating?: number;
   reviewCount?: number;
   priceRange?: string;
@@ -150,13 +154,26 @@ export function mapApiRestaurantToDomain(dto: ApiRestaurantDto): Restaurant {
   const validPriceRange: '$$' | '$$$' | '$$$$' = 
     dto.priceRange === '$$' || dto.priceRange === '$$$$' ? dto.priceRange : '$$$';
 
-  const actualRating =
-    typeof dto.rating === 'number' && Number.isFinite(dto.rating) && dto.rating > 0
-      ? dto.rating
-      : 0;
-  const actualReviewCount =
-    typeof dto.reviewCount === 'number' && Number.isFinite(dto.reviewCount) && dto.reviewCount > 0
-      ? dto.reviewCount
+  const parseNonNegativeNumber = (val: unknown): number | null => {
+    if (val === null || val === undefined || val === '') return null;
+    const num = typeof val === 'number' ? val : Number(val);
+    return Number.isFinite(num) && num >= 0 ? num : null;
+  };
+
+  // Backend fields averageRating and totalReviews are the source of truth.
+  // Preserve valid 0 values without falling back to legacy fields when primary fields are present.
+  const primaryTotalReviews = parseNonNegativeNumber(dto.totalReviews);
+  const legacyReviewCount = parseNonNegativeNumber(dto.reviewCount);
+  const resolvedTotalReviews =
+    primaryTotalReviews !== null
+      ? Math.trunc(primaryTotalReviews)
+      : (legacyReviewCount !== null ? Math.trunc(legacyReviewCount) : 0);
+
+  const primaryAverageRating = parseNonNegativeNumber(dto.averageRating);
+  const legacyRating = parseNonNegativeNumber(dto.rating);
+  const resolvedAverageRating =
+    resolvedTotalReviews > 0
+      ? (primaryAverageRating !== null ? primaryAverageRating : (legacyRating ?? 0))
       : 0;
 
   const parseCoordinate = (val: unknown): number | null => {
@@ -176,8 +193,10 @@ export function mapApiRestaurantToDomain(dto: ApiRestaurantDto): Restaurant {
     city: dto.city,
     latitude: parseCoordinate(dto.latitude),
     longitude: parseCoordinate(dto.longitude),
-    rating: actualRating,
-    reviewCount: actualReviewCount,
+    averageRating: resolvedAverageRating,
+    totalReviews: resolvedTotalReviews,
+    rating: resolvedAverageRating,
+    reviewCount: resolvedTotalReviews,
     priceRange: validPriceRange,
     imageUrl,
     badge: dto.badge,

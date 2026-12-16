@@ -31,6 +31,28 @@ export class RestaurantCardComponent {
     return null;
   }
 
+  get displayTotalReviews(): number {
+    if (!this.restaurant) return 0;
+    const raw =
+      this.restaurant.totalReviews !== undefined && this.restaurant.totalReviews !== null
+        ? this.restaurant.totalReviews
+        : this.restaurant.reviewCount;
+    return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? Math.trunc(raw) : 0;
+  }
+
+  get displayAverageRating(): number {
+    if (!this.restaurant) return 0;
+    const raw =
+      this.restaurant.averageRating !== undefined && this.restaurant.averageRating !== null
+        ? this.restaurant.averageRating
+        : this.restaurant.rating;
+    return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? raw : 0;
+  }
+
+  get hasPublishedReviews(): boolean {
+    return this.displayTotalReviews > 0;
+  }
+
   isSaved(): boolean {
     return this.restaurant ? this.wishlistService.isSaved(this.restaurant.id) : false;
   }

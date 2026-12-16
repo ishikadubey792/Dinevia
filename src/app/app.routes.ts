@@ -25,6 +25,7 @@ import { AdminRestaurantsComponent } from './features/admin/restaurants/admin-re
 import { OwnerBookingsComponent } from './features/admin/bookings/owner-bookings.component';
 import { AdminTablesComponent } from './features/admin/tables/admin-tables.component';
 import { AdminOperatingHoursComponent } from './features/admin/operating-hours/admin-operating-hours.component';
+import { OwnerReviewsComponent } from './features/admin/reviews/owner-reviews.component';
 import { AdminLoginComponent } from './features/admin/auth/admin-login/admin-login.component';
 import { AdminRegisterComponent } from './features/admin/auth/admin-register/admin-register.component';
 
@@ -81,6 +82,11 @@ export const ADMIN_ROUTES: Routes = [
         path: ROUTE_PATH.ADMIN_OPERATING_HOURS,
         component: AdminOperatingHoursComponent,
         title: 'Operating Hours — Dinevia Owner Portal'
+      },
+      {
+        path: ROUTE_PATH.ADMIN_REVIEWS,
+        component: OwnerReviewsComponent,
+        title: 'Guest Reviews — Dinevia Owner Portal'
       },
       {
         path: '**',
