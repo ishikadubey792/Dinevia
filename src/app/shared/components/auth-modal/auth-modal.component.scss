@@ -6,6 +6,7 @@
   align-items: center;
   justify-content: center;
   padding: 1rem;
+  overflow: hidden;
   background-color: rgba(23, 47, 36, 0.56);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
@@ -17,6 +18,8 @@
   max-width: 540px;
   max-height: calc(100dvh - 2rem);
   overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   background-color: var(--color-ivory-light, #FDFBF7);
   border: 1px solid var(--color-border, #E5DEC9);
   border-radius: 20px;
@@ -26,6 +29,10 @@
   flex-direction: column;
   gap: 1rem;
   animation: modalSlideUp 0.22s ease-out;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 .auth-modal-top {
