@@ -1,7 +1,7 @@
 <header class="navbar-wrapper" [class.navbar-scrolled]="isScrolled()">
   <div class="navbar-container">
     <!-- 1. Left: Brand Logo -->
-    <a routerLink="/" class="brand-logo" aria-label="Dinevia Home" (click)="closeMobileMenu(); closeUserMenu(); closeCartNotice()">
+    <a routerLink="/" class="brand-logo" aria-label="Dinevia Home" (click)="closeMobileMenu(); closeUserMenu()">
       <span class="brand-crest" aria-hidden="true">
         <svg viewBox="0 0 28 28" fill="none">
           <circle cx="14" cy="14" r="12.5" stroke="currentColor" stroke-width="1.5" />
@@ -46,7 +46,7 @@
         class="nav-icon-btn"
         aria-label="Search restaurants"
         title="Search restaurants"
-        (click)="closeUserMenu(); closeCartNotice()"
+        (click)="closeUserMenu()"
       >
         <span class="d-icon d-icon-search" aria-hidden="true"></span>
       </a>
@@ -58,37 +58,12 @@
         class="nav-icon-btn"
         aria-label="Wishlist"
         title="Saved sanctuaries"
-        (click)="closeUserMenu(); closeCartNotice()"
+        (click)="closeUserMenu()"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
           <path d="M12 20.4l-1.35-1.23C5.8 14.78 2.5 11.79 2.5 8.15A4.95 4.95 0 0 1 7.5 3.2c1.7 0 3.33.8 4.5 2.06A6 6 0 0 1 16.5 3.2a4.95 4.95 0 0 1 5 4.95c0 3.64-3.3 6.63-8.15 11.03L12 20.4z" />
         </svg>
       </a>
-
-      <!-- Cart Icon + Honest Unimplemented Popover -->
-      <div class="cart-action-wrap">
-        <button
-          type="button"
-          class="nav-icon-btn cart-icon-btn"
-          [class.nav-icon-active]="isCartNoticeOpen()"
-          aria-label="Cart"
-          [attr.aria-expanded]="isCartNoticeOpen()"
-          title="Cart"
-          (click)="toggleCartNotice($event)"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-            <path d="M6 7h12l-1 13H7L6 7z" />
-            <path d="M9 7a3 3 0 0 1 6 0" />
-          </svg>
-        </button>
-
-        @if (isCartNoticeOpen()) {
-          <div class="cart-notice-popover" role="status">
-            <p class="cart-notice-title">Dining Cart Unavailable</p>
-            <p class="cart-notice-copy">Cart feature is not implemented yet.</p>
-          </div>
-        }
-      </div>
 
       <!-- Profile Icon + Role-Isolated Account Dropdown -->
       <div class="user-menu-wrap">

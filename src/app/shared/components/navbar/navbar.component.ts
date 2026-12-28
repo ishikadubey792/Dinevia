@@ -43,7 +43,6 @@ export class NavbarComponent implements OnDestroy {
   readonly isMobileMenuOpen = signal<boolean>(false);
   readonly isScrolled = signal<boolean>(false);
   readonly isUserMenuOpen = signal<boolean>(false);
-  readonly isCartNoticeOpen = signal<boolean>(false);
 
   readonly isCustomerLoggedIn = computed<boolean>(() => {
     return typeof this.authService.isCustomerAuthenticated === 'function'
@@ -137,10 +136,6 @@ export class NavbarComponent implements OnDestroy {
     if (this.isUserMenuOpen() && !target.closest('.user-menu-wrap')) {
       this.isUserMenuOpen.set(false);
     }
-
-    if (this.isCartNoticeOpen() && !target.closest('.cart-action-wrap')) {
-      this.isCartNoticeOpen.set(false);
-    }
   }
 
   toggleMobileMenu(): void {
@@ -159,26 +154,10 @@ export class NavbarComponent implements OnDestroy {
     event?.stopPropagation();
     const next = !this.isUserMenuOpen();
     this.isUserMenuOpen.set(next);
-    if (next) {
-      this.isCartNoticeOpen.set(false);
-    }
   }
 
   closeUserMenu(): void {
     this.isUserMenuOpen.set(false);
-  }
-
-  toggleCartNotice(event?: Event): void {
-    event?.stopPropagation();
-    const next = !this.isCartNoticeOpen();
-    this.isCartNoticeOpen.set(next);
-    if (next) {
-      this.isUserMenuOpen.set(false);
-    }
-  }
-
-  closeCartNotice(): void {
-    this.isCartNoticeOpen.set(false);
   }
 
   logoutCustomer(): void {
@@ -207,7 +186,6 @@ export class NavbarComponent implements OnDestroy {
 
   private closeAllPopovers(): void {
     this.isUserMenuOpen.set(false);
-    this.isCartNoticeOpen.set(false);
   }
 
   private syncBodyScroll(locked: boolean): void {

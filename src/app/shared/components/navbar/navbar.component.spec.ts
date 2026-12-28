@@ -74,7 +74,6 @@ describe('NavbarComponent Responsive & Auth-Aware Navigation', () => {
     expect(component).toBeTruthy();
     expect(component.isMobileMenuOpen()).toBe(false);
     expect(component.isUserMenuOpen()).toBe(false);
-    expect(component.isCartNoticeOpen()).toBe(false);
     expect(document.body.style.overflow).toBe('');
   });
 
@@ -92,22 +91,8 @@ describe('NavbarComponent Responsive & Auth-Aware Navigation', () => {
 
     expect(searchLink).toBeTruthy();
     expect(wishlistLink).toBeTruthy();
-    expect(cartBtn).toBeTruthy();
+    expect(cartBtn).toBeNull();
     expect(profileBtn).toBeTruthy();
-  });
-
-  it('should toggle honest Cart unavailable notice when Cart icon is clicked', () => {
-    const cartBtn = fixture.nativeElement.querySelector('.cart-icon-btn') as HTMLButtonElement;
-    cartBtn.click();
-    fixture.detectChanges();
-
-    expect(component.isCartNoticeOpen()).toBe(true);
-    const notice = fixture.nativeElement.querySelector('.cart-notice-popover');
-    expect(notice?.textContent).toContain('Cart feature is not implemented yet.');
-
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    fixture.detectChanges();
-    expect(component.isCartNoticeOpen()).toBe(false);
   });
 
   describe('Profile Dropdown Authentication States', () => {
