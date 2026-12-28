@@ -15,7 +15,7 @@ export const DEFAULT_MOCK_USER: User = {
   dietaryPreferences: ['Pescatarian', 'Gluten-Free Friendly'],
   favoriteCuisines: ['Italian', 'French Contemporary', 'Japanese Omakase'],
   reservationsCompleted: 8,
-  avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
+  avatarUrl: '/assets/images/default-avatar.jpg',
   isMockUser: true,
   role: 'Customer'
 };

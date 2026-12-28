@@ -64,6 +64,9 @@ export function resolveGalleryImageUrl(path?: string | null): string {
   if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:')) {
     return trimmed;
   }
+  if (trimmed.startsWith('/assets/') || trimmed.startsWith('assets/')) {
+    return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  }
   const cleanPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
   return `${BACKEND_ORIGIN}${cleanPath}`;
 }
@@ -78,6 +81,9 @@ export function resolveMenuImageUrl(path?: string | null): string {
   const trimmed = path.trim();
   if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:')) {
     return trimmed;
+  }
+  if (trimmed.startsWith('/assets/') || trimmed.startsWith('assets/')) {
+    return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
   }
   const cleanPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
   return `${BACKEND_ORIGIN}${cleanPath}`;

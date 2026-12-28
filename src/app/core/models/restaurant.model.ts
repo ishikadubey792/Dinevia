@@ -113,7 +113,7 @@ export interface ApiRestaurantDto {
 }
 
 export const BACKEND_ORIGIN = environment.apiUrl.replace(/\/api\/?$/i, '');
-export const DEFAULT_FALLBACK_RESTAURANT_IMAGE = 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1200&q=80';
+export const DEFAULT_FALLBACK_RESTAURANT_IMAGE = '/assets/images/restaurant-fallback.jpg';
 
 export function resolveCoverImageUrl(path?: string | null): string {
   if (!path || typeof path !== 'string' || path.trim().length === 0) {
@@ -122,6 +122,9 @@ export function resolveCoverImageUrl(path?: string | null): string {
   const trimmed = path.trim();
   if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:')) {
     return trimmed;
+  }
+  if (trimmed.startsWith('/assets/') || trimmed.startsWith('assets/')) {
+    return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
   }
   const cleanPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
   return `${BACKEND_ORIGIN}${cleanPath}`;
@@ -371,35 +374,35 @@ export function sortRestaurantsAlphabetically<T extends Pick<Restaurant, 'name'>
 const CUISINE_VISUAL_DEFAULTS: Record<string, { tagline: string; imageUrl: string }> = {
   italian: {
     tagline: 'Handmade pasta, wild truffles & wood-fired heritage',
-    imageUrl: 'https://images.unsplash.com/photo-1551183053-bf91a1d81141?auto=format&fit=crop&w=700&q=80'
+    imageUrl: '/assets/images/cuisine-italian.jpg'
   },
   japanese: {
     tagline: 'Artisanal omakase, binchotan skewers & prized wagyu',
-    imageUrl: 'https://images.unsplash.com/photo-1579871494447-9811cf80d66c?auto=format&fit=crop&w=700&q=80'
+    imageUrl: '/assets/images/cuisine-japanese.jpg'
   },
   indian: {
     tagline: 'Royal Awadhi curries, saffron dum biryani & tandoor smoke',
-    imageUrl: 'https://images.unsplash.com/photo-1585937421612-70a008356fbe?auto=format&fit=crop&w=700&q=80'
+    imageUrl: '/assets/images/cuisine-indian.jpg'
   },
   mexican: {
     tagline: 'Ancestral heirloom moles & artisanal agave cocktail pairings',
-    imageUrl: 'https://images.unsplash.com/photo-1565299585323-38d6b0865b47?auto=format&fit=crop&w=700&q=80'
+    imageUrl: '/assets/images/cuisine-mexican.jpg'
   },
   continental: {
     tagline: 'Hearth-grilled cuts, Parisian brasserie & timeless classics',
-    imageUrl: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=700&q=80'
+    imageUrl: '/assets/images/cuisine-continental.jpg'
   },
   chinese: {
     tagline: 'Delicate dim sum mastery, Sichuan spices & lacquered duck',
-    imageUrl: 'https://images.unsplash.com/photo-1563245372-f21724e3856d?auto=format&fit=crop&w=700&q=80'
+    imageUrl: '/assets/images/cuisine-chinese.jpg'
   },
   french: {
     tagline: 'Haute gastronomy, velvety reductions & grand cru cellar pairings',
-    imageUrl: 'https://images.unsplash.com/photo-1550966871-3ed3cdb5ed0c?auto=format&fit=crop&w=700&q=80'
+    imageUrl: '/assets/images/cuisine-french.jpg'
   },
   mediterranean: {
     tagline: 'Aegean seafood, cold-pressed olives & wood-fired flatbreads',
-    imageUrl: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=700&q=80'
+    imageUrl: '/assets/images/cuisine-mediterranean.jpg'
   }
 };
 

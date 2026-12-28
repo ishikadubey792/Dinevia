@@ -280,10 +280,20 @@ describe('Restaurant Model & Location Utilities', () => {
         `${BACKEND_ORIGIN}/uploads/menus/page-1.jpg`
       );
 
-      const unsplash = 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=1200';
-      expect(resolveCoverImageUrl(unsplash)).toBe(unsplash);
-      expect(resolveGalleryImageUrl(unsplash)).toBe(unsplash);
-      expect(resolveMenuImageUrl(unsplash)).toBe(unsplash);
+      const externalUrl = 'https://example.com/restaurant-hero.jpg';
+      expect(resolveCoverImageUrl(externalUrl)).toBe(externalUrl);
+      expect(resolveGalleryImageUrl(externalUrl)).toBe(externalUrl);
+      expect(resolveMenuImageUrl(externalUrl)).toBe(externalUrl);
+
+      expect(resolveCoverImageUrl('/assets/images/restaurant-fallback.jpg')).toBe(
+        '/assets/images/restaurant-fallback.jpg'
+      );
+      expect(resolveGalleryImageUrl('assets/images/cuisine-italian.jpg')).toBe(
+        '/assets/images/cuisine-italian.jpg'
+      );
+      expect(resolveMenuImageUrl('/assets/images/restaurant-fallback.jpg')).toBe(
+        '/assets/images/restaurant-fallback.jpg'
+      );
     });
   });
 });
