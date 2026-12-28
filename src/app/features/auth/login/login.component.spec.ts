@@ -269,7 +269,7 @@ describe('LoginComponent Customer API Integration & Strict Validation', () => {
     component.onSubmit();
 
     expect(component.isLoading()).toBe(false);
-    expect(component.errorMessage()).toContain('Unable to connect to the authentication server. Please ensure the backend is running');
+    expect(component.errorMessage()).toContain('Unable to connect to the authentication server. Please check your connection and try again.');
     expect(authService.isCustomerAuthenticated()).toBe(false);
   });
 

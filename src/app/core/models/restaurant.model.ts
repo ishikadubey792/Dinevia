@@ -1,3 +1,5 @@
+import { environment } from '../../../environments/environment';
+
 export interface TimeSlot {
   time: string;
   available: boolean;
@@ -110,7 +112,7 @@ export interface ApiRestaurantDto {
   dressCode?: string;
 }
 
-export const BACKEND_ORIGIN = 'https://localhost:7033';
+export const BACKEND_ORIGIN = environment.apiUrl.replace(/\/api\/?$/i, '');
 export const DEFAULT_FALLBACK_RESTAURANT_IMAGE = 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1200&q=80';
 
 export function resolveCoverImageUrl(path?: string | null): string {

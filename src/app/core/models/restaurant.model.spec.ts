@@ -2,10 +2,13 @@ import { describe, it, expect } from 'vitest';
 import {
   ApiRestaurantDto,
   Restaurant,
+  BACKEND_ORIGIN,
   mapApiRestaurantToDomain,
+  resolveCoverImageUrl,
   calculateHaversineDistanceKm,
   isValidCoordinate
 } from './restaurant.model';
+import { resolveGalleryImageUrl, resolveMenuImageUrl } from './restaurant-media.model';
 
 describe('Restaurant Model & Location Utilities', () => {
   // ── 1. calculateHaversineDistanceKm ──
@@ -264,6 +267,23 @@ describe('Restaurant Model & Location Utilities', () => {
       expect(unreviewed.totalReviews).toBe(0);
       expect(unreviewed.rating).toBe(0);
       expect(unreviewed.reviewCount).toBe(0);
+    });
+
+    it('should resolve relative /uploads paths against BACKEND_ORIGIN and preserve full https URLs', () => {
+      expect(resolveCoverImageUrl('/uploads/restaurants/hero.jpg')).toBe(
+        `${BACKEND_ORIGIN}/uploads/restaurants/hero.jpg`
+      );
+      expect(resolveGalleryImageUrl('/uploads/restaurants/gallery-1.jpg')).toBe(
+        `${BACKEND_ORIGIN}/uploads/restaurants/gallery-1.jpg`
+      );
+      expect(resolveMenuImageUrl('/uploads/menus/page-1.jpg')).toBe(
+        `${BACKEND_ORIGIN}/uploads/menus/page-1.jpg`
+      );
+
+      const unsplash = 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=1200';
+      expect(resolveCoverImageUrl(unsplash)).toBe(unsplash);
+      expect(resolveGalleryImageUrl(unsplash)).toBe(unsplash);
+      expect(resolveMenuImageUrl(unsplash)).toBe(unsplash);
     });
   });
 });

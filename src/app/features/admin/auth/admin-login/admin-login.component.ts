@@ -178,7 +178,7 @@ export class AdminLoginComponent {
           const detail = err.error?.message || err.error?.title || 'Invalid login request.';
           this.errorMessage.set(detail);
         } else if (err.status === 0) {
-          this.errorMessage.set('Unable to connect to the authentication server. Please ensure the backend is running at https://localhost:7033.');
+          this.errorMessage.set('Unable to connect to the authentication server. Please check your connection and try again.');
         } else {
           this.errorMessage.set(err.error?.message || 'Authentication failed. Please verify your connection and try again.');
         }

@@ -9,8 +9,12 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
 
 const browserDistFolder = resolve(join(import.meta.dirname, '../browser'));
+const envAllowedHosts = (process.env['NG_ALLOWED_HOSTS'] || '')
+  .split(',')
+  .map(h => h.trim())
+  .filter(Boolean);
 const angularApp = new AngularNodeAppEngine({
-  allowedHosts: ['localhost', '127.0.0.1']
+  allowedHosts: ['localhost', '127.0.0.1', '*.onrender.com', ...envAllowedHosts]
 });
 
 /**
